@@ -19,3 +19,10 @@ A \code{ggplot} object.
 Adds the harmonised module eigengenes (hMEs) of the analysed group's modules
 to the metadata and draws a \code{Seurat::DotPlot} across \code{group_by}.
 }
+\examples{
+\dontshow{if (requireNamespace("hdWGCNA", quietly = TRUE)) withAutoprint(\{ # examplesIf}
+# `obj`: pbmc_small carrying a small hand-made hdWGCNA experiment
+source(system.file("examples", "hdwgcna_object.R", package = "scitargets"))
+hdwgcna_me_dotplot(obj, group_by = "RNA_snn_res.1")
+\dontshow{\}) # examplesIf}
+}

@@ -1,8 +1,14 @@
 Package: scitargets
-Title: Single-cell analysis with targets pipeline
-Version: 1.9.0
-Description: This package provides target factories and utilities for analyzing single-cell data with targets pipeline.
+Title: Single-Cell Analysis with 'targets' Pipelines
+Version: 1.10.0
+Description: Provides target factories and utilities for analysing single-cell
+    data with 'Seurat' inside 'targets' pipelines: hashtag demultiplexing,
+    quality control, cell-type annotation, differential expression with gene
+    ontology and gene set enrichment, co-expression networks with 'hdWGCNA',
+    and the Quarto report sections that present them.
 License: MIT + file LICENSE
+URL: https://github.com/Pierre9344/scitargets
+BugReports: https://github.com/Pierre9344/scitargets/issues
 Encoding: UTF-8
 Roxygen: list(markdown = TRUE)
 Imports:
@@ -42,7 +48,7 @@ Imports:
 Suggests:
     ggupset,
     org.Hs.eg.db,
-	org.Mm.eg.db,
+	  org.Mm.eg.db,
     apeglm,
     ashr,
     knitr,
@@ -57,7 +63,13 @@ Suggests:
     tarchetypes,
     WGCNA,
     hdWGCNA,
-    pbmcref.SeuratData
+    pbmcref.SeuratData,
+    ggclusteroutline,
+    testthat (>= 3.0.0),
+    withr
+Remotes:
+    nbatada/ggclusteroutline
+Config/testthat/edition: 3
 VignetteBuilder: quarto
 Depends: 
     R (>= 3.5)

@@ -15,3 +15,13 @@ Resolved from \code{getOption("scitargets.azimuth_homologs")}, then the
 or when the configured path does not exist, in which case Azimuth downloads
 the table as usual.
 }
+\examples{
+# NULL unless a local copy is configured:
+local_homolog_table()
+
+homologs <- tempfile(fileext = ".rds")
+saveRDS(data.frame(), homologs)
+old <- options(scitargets.azimuth_homologs = homologs)
+local_homolog_table() == homologs
+options(old)
+}

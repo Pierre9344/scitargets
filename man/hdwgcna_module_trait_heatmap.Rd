@@ -22,3 +22,10 @@ A ggplot tile heatmap of the \code{"all_cells"} module-trait correlations: tile
 colour is the correlation \code{r}, tile text is the FDR with significance stars.
 Modules are columns, traits (clinical groups) are rows.
 }
+\examples{
+\dontshow{if (requireNamespace("hdWGCNA", quietly = TRUE)) withAutoprint(\{ # examplesIf}
+# `obj`: pbmc_small carrying a small hand-made hdWGCNA experiment
+source(system.file("examples", "hdwgcna_object.R", package = "scitargets"))
+hdwgcna_module_trait_heatmap(obj, trait_labels = c(is_CR = "CR", is_NR = "NR"))
+\dontshow{\}) # examplesIf}
+}

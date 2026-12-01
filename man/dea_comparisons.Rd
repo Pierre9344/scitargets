@@ -38,3 +38,20 @@ group_by, cluster_by.
 Returns one row per (cluster x group-pair) comparison that has both groups
 present (with at least \code{min_cells_per_group} cells) inside the cluster.
 }
+\examples{
+# Cell metadata for six patients in two clinical groups, standing in for
+# seurat_obj@meta.data: one row per cell, with the patient, its clinical group
+# and the cluster the cell was assigned to.
+set.seed(1)
+meta <- data.frame(
+  patient_id = rep(sprintf("P\%02d", 1:6), each = 50),
+  clinical_group = rep(c("CR", "NR"), each = 150),
+  cluster = sample(c("1", "2", "3"), 300, replace = TRUE, prob = c(5, 3, 2))
+)
+# Every pair of groups in every cluster:
+dea_comparisons(meta, group_by = "clinical_group", cluster_by = "cluster")
+
+# One group against the rest, in two clusters only:
+dea_comparisons(meta, group_by = "clinical_group", cluster_by = "cluster",
+  groups = "CR", clusters = c("1", "2"))
+}

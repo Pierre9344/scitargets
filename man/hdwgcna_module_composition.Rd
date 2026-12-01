@@ -23,3 +23,11 @@ ordered by module and then by decreasing kME, so each module's hub genes come
 first. This is the table \code{\link[=tar_hdwgcna]{tar_hdwgcna()}} writes to an \code{.xlsx} file (one per
 cell group) when its \code{module_table_file} argument is set.
 }
+\examples{
+\dontshow{if (requireNamespace("hdWGCNA", quietly = TRUE)) withAutoprint(\{ # examplesIf}
+# `obj`: pbmc_small carrying a small hand-made hdWGCNA experiment
+source(system.file("examples", "hdwgcna_object.R", package = "scitargets"))
+head(hdwgcna_module_composition(obj))
+table(hdwgcna_module_composition(obj, include_grey = FALSE)$module)
+\dontshow{\}) # examplesIf}
+}

@@ -31,7 +31,7 @@ if ("singlets_clusters_for_markers" %in% names(tar_read(parameters_RUN_ID))) {
 
 ```{r}
 scitargets::tar_visnetwork_enhanced(
-  keep_report = T,
+  keep_report = TRUE,
   dataset = params$run
 )
 ```
@@ -86,9 +86,7 @@ p <- Seurat::VlnPlot(seurat_obj_RUN_ID_raw,
 names(p) <- feat_to_plot
 p[["nFeature_RNA"]] <- p[["nFeature_RNA"]] +
   ggplot2::geom_hline(
-    yintercept = c(
-      tar_read(parameters_RUN_ID)$min_genes_detected,
-    ),
+    yintercept = tar_read(parameters_RUN_ID)$min_genes_detected,
     colour = "red", linetype = "dashed", linewidth = 0.5
   ) +
   ggplot2::geom_hline(
@@ -391,11 +389,9 @@ p <- Seurat::DimPlot(
 )
 plot(p)
 for (i in clusters_names) {
-  cat("\n\n#### ", stringr::str_replace(i, "clusters_", "resolution: "), "\n\n")
-  p <- Seurat::DimPlot(
-    seurat_obj_RUN_ID_singlets,
-    group.by = i, reduction = "umap"
-  )
+  cat("\n\n#### ", stringr::str_replace(i, stringr::fixed("clusters_"), "resolution: "), "\n\n")
+  # Clusters UMAP: territories outlined and labelled by ggclusteroutline.
+  p <- scitargets::cluster_dimplot(seurat_obj_RUN_ID_singlets, i, reduction = "umap")
   plot(p)
 }
 cat("\n\n:::\n\n")
@@ -457,11 +453,8 @@ if (tar_exist_objects("seurat_obj_RUN_ID_feat_removed_singlets")) {
   )
   plot(p)
   for (i in clusters_names) {
-    cat("\n\n#### ", stringr::str_replace(i, "clusters_", "resolution: "), "\n\n")
-    p <- DimPlot(
-      seurat_obj_RUN_ID_feat_removed_singlets,
-      group.by = i, reduction = "umap"
-    )
+    cat("\n\n#### ", stringr::str_replace(i, stringr::fixed("clusters_"), "resolution: "), "\n\n")
+    p <- scitargets::cluster_dimplot(seurat_obj_RUN_ID_feat_removed_singlets, i, reduction = "umap")
     plot(p)
   }
   cat("\n\n:::\n\n")
@@ -504,25 +497,22 @@ The plot next represent the top 10 up-regulated markers of each clusters.
 
 ```{r}
 #| results: asis
+# Feature plot of one gene, with the clusters' territories outlined and labelled
+# (scitargets::add_cluster_outlines()), so the expression can be read against
+# the clusters without colouring the cells by cluster.
 FeaturePlotWithCluster <- function(obj = NULL,
                                    features = "",
-                                   clusters_to_use = "clusters_0.5",
-                                   size_to_use = 6) {
+                                   clusters_to_use = "clusters_0.5") {
   if (is.null(obj)) {
     stop("obj must be a Seurat object")
   } else if (!is.character(features)) {
     stop("features must be a character vector present in obj@meta.data")
   } else if (!clusters_to_use %in% colnames(obj@meta.data)) {
     stop("clusters_to_use must be a character vector present in obj@meta.data")
-  } else if (!is.numeric(size_to_use) || size_to_use < 1) {
-    size_to_use <- 6
   }
-  p <- Seurat::FeaturePlot(obj, features = features, combine = FALSE)
-  for (i in seq_along(p)) {
-    p[[i]]$data$clusters <- obj@meta.data[[clusters_to_use]]
-    p2 <- Seurat::LabelClusters(plot = p[[i]], id = "clusters", size = size_to_use)
-    return(p2)
-  }
+  p <- Seurat::FeaturePlot(obj, features = features, combine = FALSE)[[1]]
+  p$data$clusters <- obj@meta.data[rownames(p$data), clusters_to_use]
+  scitargets::add_cluster_outlines(p, "clusters")
 }
 
 if (tar_exist_objects("markers_RUN_ID")) {
@@ -535,9 +525,11 @@ if (tar_exist_objects("markers_RUN_ID")) {
   cat("\n\n::: {.panel-tabset}\n\n")
   for (G in sort(unique(top10$gene))) {
     cat("\n\n###", G, "\n\n")
+    g_clusters <- top10 %>%
+      dplyr::filter(gene == G) %>%
+      dplyr::pull(cluster)
     cat("The ", G, " gene is among the top 10 markers of the cluster(s): ",
-      top10 %>% dplyr::filter(gene == G) %>% dplyr::pull(cluster) %>%
-        paste(collapse = ", "), ".\n\n",
+      toString(g_clusters), ".\n\n",
       sep = ""
     )
     p <- FeaturePlotWithCluster(obj, features = G)
@@ -573,12 +565,15 @@ if (tar_exist_objects("seurat_obj_RUN_ID_azimuth")) {
 #|   description: Azimuth annotations<br />Color represents the clusters<br />L1 Annotations (broadest)
 
 if (tar_exist_objects("seurat_obj_RUN_ID_azimuth")) {
+  # Coloured by the cluster identities, so their territories are outlined in
+  # each cell-type panel.
   Seurat::DimPlot(
     seurat_obj_RUN_ID_azimuth,
     reduction = "umap",
     split.by = "predicted.celltype.l1",
     ncol = 3, seed = 42
-  )
+  ) |>
+    scitargets::add_cluster_outlines("ident")
 }
 ```
 
@@ -600,7 +595,8 @@ if (tar_exist_objects("seurat_obj_RUN_ID_azimuth")) {
     reduction = "umap",
     split.by = "predicted.celltype.l2",
     ncol = 3, seed = 42
-  )
+  ) |>
+    scitargets::add_cluster_outlines("ident")
 }
 ```
 
@@ -622,7 +618,8 @@ if (tar_exist_objects("seurat_obj_RUN_ID_azimuth")) {
     reduction = "umap",
     split.by = "predicted.celltype.l3",
     ncol = 3, seed = 42
-  )
+  ) |>
+    scitargets::add_cluster_outlines("ident")
 }
 ```
 :::

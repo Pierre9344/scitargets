@@ -34,11 +34,11 @@
 #'   the other readers.
 #' @returns A Seurat object.
 #' @examples
-#' \dontrun{
-#' # Both of these give the object:
-#' as_seurat(seurat_obj)
-#' as_seurat("out/seurat/merged_filtered.qs2")
-#' }
+#' obj <- SeuratObject::pbmc_small
+#' path <- save_seurat(obj, tempfile(fileext = ".rds"))
+#'
+#' # The object and the path to it both give the object back.
+#' identical(dim(as_seurat(obj)), dim(as_seurat(path)))
 #' @export
 as_seurat <- function(x, nthreads = 1L) {
   if (methods::is(x, "Seurat")) {
@@ -62,7 +62,7 @@ as_seurat <- function(x, nthreads = 1L) {
   obj <- switch(ext,
     qs2 = ,
     qs = {
-      if (!requireNamespace("qs2", quietly = TRUE)) {
+      if (!.has_pkg("qs2")) {
         stop("as_seurat(): reading '", base::basename(x), "' needs the qs2 ",
           "package. install.packages(\"qs2\")", call. = FALSE)
       }
@@ -75,7 +75,7 @@ as_seurat <- function(x, nthreads = 1L) {
       nms <- base::load(x, envir = e)
       if (length(nms) != 1L) {
         stop("as_seurat(): '", x, "' holds ", length(nms), " objects (",
-          base::paste(nms, collapse = ", "), "); it must hold exactly one. ",
+          base::toString(nms), "); it must hold exactly one. ",
           "Prefer .qs2 or .rds, which store a value rather than a name.",
           call. = FALSE)
       }
@@ -97,6 +97,12 @@ as_seurat <- function(x, nthreads = 1L) {
 #' DEFINED rather than after the work that was supposed to fill it.
 #'
 #' @returns A character vector of lower-case extensions, without the dot.
+#' @examples
+#' seurat_file_formats()
+#'
+#' # Checking a path's extension before any work is done:
+#' path <- "out/seurat/merged.qs2"
+#' tolower(sub(".*\\.", "", basename(path))) %in% seurat_file_formats()
 #' @export
 seurat_file_formats <- function() {
   c("qs2", "qs", "rds", "rdata", "rda")
@@ -123,6 +129,10 @@ seurat_file_formats <- function() {
 #' @param nthreads Compression threads, passed to [qs2::qs_save()]. Ignored by
 #'   the other writers.
 #' @returns `path`, invisibly, so the call can end a `format = "file"` target.
+#' @examples
+#' out_dir <- file.path(tempdir(), "seurat")
+#' path <- save_seurat(SeuratObject::pbmc_small, file.path(out_dir, "pbmc.rds"))
+#' file.exists(path)
 #' @export
 save_seurat <- function(obj, path, nthreads = 1L) {
   if (!methods::is(obj, "Seurat")) {
@@ -142,7 +152,7 @@ save_seurat <- function(obj, path, nthreads = 1L) {
   switch(ext,
     qs2 = ,
     qs = {
-      if (!requireNamespace("qs2", quietly = TRUE)) {
+      if (!.has_pkg("qs2")) {
         stop("save_seurat(): writing '", base::basename(path), "' needs the ",
           "qs2 package. install.packages(\"qs2\")", call. = FALSE)
       }

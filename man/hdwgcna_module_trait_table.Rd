@@ -20,3 +20,10 @@ A long data frame of the \code{"all_cells"} module-trait correlations (\code{mod
 \code{clinical_group}, \code{r}, \code{fdr}), sorted by FDR. Companion to
 \code{\link[=hdwgcna_module_trait_heatmap]{hdwgcna_module_trait_heatmap()}}.
 }
+\examples{
+\dontshow{if (requireNamespace("hdWGCNA", quietly = TRUE)) withAutoprint(\{ # examplesIf}
+# `obj`: pbmc_small carrying a small hand-made hdWGCNA experiment
+source(system.file("examples", "hdwgcna_object.R", package = "scitargets"))
+hdwgcna_module_trait_table(obj, trait_labels = c(is_CR = "CR", is_NR = "NR"))
+\dontshow{\}) # examplesIf}
+}

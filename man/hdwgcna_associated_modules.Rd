@@ -19,3 +19,11 @@ Returns the module names whose harmonised module eigengene is significantly
 correlated (FDR < \code{p_cutoff}) with at least one trait in the object's
 \code{ModuleTraitCorrelation} (\code{"all_cells"} slot). The \code{"grey"} module is dropped.
 }
+\examples{
+\dontshow{if (requireNamespace("hdWGCNA", quietly = TRUE)) withAutoprint(\{ # examplesIf}
+# `obj`: pbmc_small carrying a small hand-made hdWGCNA experiment
+source(system.file("examples", "hdwgcna_object.R", package = "scitargets"))
+hdwgcna_associated_modules(obj)
+hdwgcna_associated_modules(obj, p_cutoff = 0.5)
+\dontshow{\}) # examplesIf}
+}

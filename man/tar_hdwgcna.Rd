@@ -223,6 +223,13 @@ cell group, each itself a named list of the genes in each module
 \verb{wgcna_<group>_modgenes} targets (always created). The aggregate has a fixed
 name, so when several \code{tar_hdwgcna()} calls are spliced into one pipeline set
 \code{module_gene_list = FALSE} on all but one to avoid a duplicate-target error.}
+
+\item{name_suffix}{String appended to every generated target name
+(\verb{wgcna_prep<suffix>}, \verb{wgcna_<group>_powertest<suffix>}, ...). Empty by
+default, which gives the unsuffixed names. Set automatically, from
+\code{clustering_col} or its names, when \code{tar_hdwgcna()} runs several groupings
+in one call; passing it together with several \code{clustering_col} values is an
+error. Use the same value in \code{\link[=hdwgcna_report_lines]{hdwgcna_report_lines()}} to read the targets.}
 }
 \value{
 A list of \code{targets} objects to splice into a \code{targets} pipeline. With
@@ -401,7 +408,29 @@ object is an ordinary target kept in the \code{targets} store.
 }
 
 \examples{
+# Defining the steps runs nothing; it lists the targets the pipeline gets.
+steps <- tar_hdwgcna(
+  group = c("MAIT", "CD8 TEM"),
+  input_obj = "seurat_merged_filtered",
+  clustering_col = "predicted.celltype.l2",
+  patient_col = "patient_id",
+  trait_col = "clinical_group",
+  trait_groups = c("CR", "NR")
+)
+vapply(steps, function(t) t$settings$name, character(1))
+
+# Two clustering resolutions in one call: every name gets a suffix.
+steps <- tar_hdwgcna(
+  group = list("1", c("1", "2")),
+  input_obj = "seurat_merged_filtered",
+  clustering_col = c(`0.3` = "clusters_0.3", `0.6` = "clusters_0.6"),
+  patient_col = "patient_id",
+  run_enrichr = FALSE
+)
+vapply(steps, function(t) t$settings$name, character(1))
+
 \dontrun{
+# In _targets.R:
 list(
   scitargets::tar_hdwgcna(
     group = "MAIT",

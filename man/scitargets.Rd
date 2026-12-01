@@ -47,11 +47,19 @@ Targets factories are low-level functions used to generate an ensemble of target
 
 \subsection{Exported functions:}{
 \itemize{
-\item magrittr pipes: \link[magrittr]{\%>\%}, \link[magrittr]{\%<>\%}
+\item magrittr pipes: \code{\link[magrittr:pipe]{\%>\%}}, \code{\link[magrittr:compound]{\%<>\%}}
 }
 }
 }
 
+\seealso{
+Useful links:
+\itemize{
+  \item \url{https://github.com/Pierre9344/scitargets}
+  \item Report bugs at \url{https://github.com/Pierre9344/scitargets/issues}
+}
+
+}
 \author{
 \strong{Maintainer}: Pierre Solomon \email{pierre.solomon@laposte.net}
 

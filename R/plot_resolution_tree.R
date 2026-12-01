@@ -71,21 +71,20 @@ plot_resolution_tree <- function(
       if (length(missing_cols) > 0) {
         stop(
           "`clusters_name` contains columns not found in meta.data: ",
-          paste(missing_cols, collapse = ", ")
+          toString(missing_cols)
         )
       }
 
-      return(
-        tibble::tibble(col = cols) %>%
-          dplyr::mutate(
-            resolution = ifelse(
-              startsWith(col, prefix),
-              sub(paste0("^", prefix), "", col),
-              col
-            ),
-            resolution_num = suppressWarnings(as.numeric(resolution))
-          )
-      )
+      res_cols <- tibble::tibble(col = cols) %>%
+        dplyr::mutate(
+          resolution = ifelse(
+            startsWith(col, prefix),
+            sub(paste0("^", prefix), "", col),
+            col
+          ),
+          resolution_num = suppressWarnings(as.numeric(resolution))
+        )
+      return(res_cols)
     }
 
     prefix_cols <- grep(paste0("^", prefix), meta_names, value = TRUE)
@@ -117,11 +116,8 @@ plot_resolution_tree <- function(
         return(available$col[idx_suffix])
       }
 
-      prefixed <- paste0(prefix, x)
-      if (prefixed %in% available$col) {
-        return(prefixed)
-      }
-
+      # (A prefixed match, paste0(prefix, x), is the suffix match above: a
+      # column's resolution is its name without the prefix.)
       x_num <- suppressWarnings(as.numeric(x))
       if (!is.na(x_num)) {
         idx_num <- which(!is.na(available$resolution_num) & available$resolution_num == x_num)
@@ -176,16 +172,9 @@ plot_resolution_tree <- function(
     dplyr::count(resolution, resolution_num, cluster, node_id, name = "n_cells") %>%
     dplyr::distinct(node_id, .keep_all = TRUE)
 
+  # One row per node_id is guaranteed by the distinct() above.
   if (nrow(nodes) == 0) {
     stop("No valid nodes could be constructed from the selected columns.")
-  }
-
-  if (anyDuplicated(nodes$node_id)) {
-    dupes <- unique(nodes$node_id[duplicated(nodes$node_id)])
-    stop(
-      "Duplicate node IDs detected: ",
-      paste(utils::head(dupes, 10), collapse = ", ")
-    )
   }
 
   edges <- purrr::map_dfr(seq_len(nrow(res_df) - 1), function(i) {
@@ -233,8 +222,10 @@ plot_resolution_tree <- function(
 
   res_levels <- unique(res_df$resolution)
   n_res <- length(res_levels)
+  # brewer.pal() needs n >= 3 (and warns otherwise), so two resolutions take
+  # the first two colours of a three-colour palette.
   fill_values <- if (n_res <= 8) {
-    RColorBrewer::brewer.pal(n_res, palette)
+    RColorBrewer::brewer.pal(max(n_res, 3L), palette)[seq_len(n_res)]
   } else {
     grDevices::colorRampPalette(
       RColorBrewer::brewer.pal(8, palette)
@@ -298,10 +289,10 @@ plot_resolution_tree <- function(
     dplyr::mutate(x = x - mean(x, na.rm = TRUE)) %>%
     dplyr::ungroup() %>%
     dplyr::mutate(
-      label = dplyr::case_when(
-        node_label == "n" ~ scales::comma(n_cells),
-        node_label == "cluster" ~ cluster,
-        node_label == "cluster_n" ~ paste0(cluster, "\n(", scales::comma(n_cells), ")")
+      label = switch(node_label,
+        n = scales::comma(n_cells),
+        cluster = cluster,
+        cluster_n = paste0(cluster, "\n(", scales::comma(n_cells), ")")
       )
     )
 

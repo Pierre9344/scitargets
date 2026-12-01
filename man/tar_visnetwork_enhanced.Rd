@@ -39,7 +39,17 @@ Enhanced version of the \code{targets::tar_visnetwork} function.
 Visualize the pipeline dependency graph with a visNetwork HTML widget.
 }
 \examples{
-\dontrun{
-tar_visnetwork_enhanced()
+\donttest{
+# In a throw-away targets project:
+targets::tar_dir({
+  targets::tar_script({
+    double_it <- function(x) 2 * x
+    list(
+      targets::tar_target(input, 1:3),
+      targets::tar_target(doubled, double_it(input))
+    )
+  }, ask = FALSE)
+  tar_visnetwork_enhanced()
+})
 }
 }

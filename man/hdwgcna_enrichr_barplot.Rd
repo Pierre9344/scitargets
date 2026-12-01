@@ -38,3 +38,21 @@ For one Enrichr database, draws the top enriched GO terms per module as a
 faceted barplot (bar length = \verb{-log10(adjusted p-value)}, dashed line at FDR
 0.05). Mirrors the GO barplot of \code{\link[=dea_report_lines]{dea_report_lines()}}.
 }
+\examples{
+# The columns of a wgcna_<group>_enrichr target that the plot uses:
+enrichr_df <- data.frame(
+  db = "GO_Biological_Process_2023",
+  module = rep(c("M1", "M2"), each = 3),
+  Term = c(
+    "T cell activation", "cytokine production", "cell migration",
+    "mitotic cell cycle", "DNA replication", "chromosome segregation"
+  ),
+  Overlap = "5/120",
+  P.value = c(1e-6, 1e-4, 0.01, 1e-5, 1e-3, 0.02),
+  Adjusted.P.value = c(1e-5, 1e-3, 0.05, 1e-4, 0.01, 0.1),
+  Combined.Score = c(80, 50, 20, 70, 40, 15),
+  Genes = "CD3E;CD2;IL7R"
+)
+hdwgcna_enrichr_barplot(enrichr_df, "GO_Biological_Process_2023",
+  interactive = FALSE)
+}

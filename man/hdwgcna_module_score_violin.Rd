@@ -61,3 +61,13 @@ Only cell types where \strong{every} displayed clinical group has at least
 \code{min_cells} cells are kept, so every pairwise test is computable in every
 facet (rare cell types are dropped).
 }
+\examples{
+set.seed(1)
+score_df <- data.frame(
+  cell = paste0("cell", 1:120),
+  cell_type = rep(c("CD4 TCM", "MAIT"), times = 60),
+  condition = rep(c("CR", "NR"), each = 60),
+  M1 = c(stats::rnorm(60, 1), stats::rnorm(60))
+)
+hdwgcna_module_score_violin(score_df, module = "M1", trait_groups = c("CR", "NR"))
+}

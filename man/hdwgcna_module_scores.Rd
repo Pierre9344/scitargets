@@ -46,3 +46,13 @@ set). The modules are those learned in one cell group, but the scores are
 computed across all cells so a module's activity can be compared everywhere
 and grouped by clinical condition downstream.
 }
+\examples{
+\dontshow{if (requireNamespace("hdWGCNA", quietly = TRUE)) withAutoprint(\{ # examplesIf}
+# `obj`: pbmc_small carrying a small hand-made hdWGCNA experiment
+source(system.file("examples", "hdwgcna_object.R", package = "scitargets"))
+# pbmc_small has only 230 genes, hence the small nbin / ctrl.
+scores <- hdwgcna_module_scores(obj, trait_col = "condition",
+  clustering_col = "RNA_snn_res.1", nbin = 5, ctrl = 10)
+head(scores)
+\dontshow{\}) # examplesIf}
+}

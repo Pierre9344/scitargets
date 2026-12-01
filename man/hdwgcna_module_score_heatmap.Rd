@@ -50,3 +50,15 @@ rows are modules, columns are individual cells \strong{grouped (faceted) by clin
 condition}, fill is the (row-scaled) module score. Built with \code{ggplot2} for
 consistency with the other report heatmaps.
 }
+\examples{
+# The shape of a wgcna_<group>_modscore target:
+set.seed(1)
+score_df <- data.frame(
+  cell = paste0("cell", 1:120),
+  cell_type = rep(c("CD4 TCM", "MAIT", "NK"), times = 40),
+  condition = rep(c("CR", "NR"), each = 60),
+  M1 = c(stats::rnorm(60, 1), stats::rnorm(60)),
+  M2 = stats::rnorm(120)
+)
+hdwgcna_module_score_heatmap(score_df)
+}

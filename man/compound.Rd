@@ -11,10 +11,14 @@ lhs \%<>\% rhs
 
 \item{rhs}{A function call using the magrittr semantics.}
 }
+\value{
+Nothing visible: \code{lhs} is updated in the calling environment with
+the result of \code{rhs}.
+}
 \description{
 See \code{magrittr::\link[magrittr:compound]{\%<>\%}} for details.
 }
 \details{
-The assignment pipe, \%<>\%, is used to update a value by first piping it into one or more rhs expressions, and then assigning the result. For example, some_object \%<>\% foo \%>\% bar is equivalent to some_object <- some_object \%>\% foo \%>\% bar. It must be the first pipe-operator in a chain, but otherwise it works like \%>\%.
+The assignment pipe, \code{\%<>\%}, is used to update a value by first piping it into one or more rhs expressions, and then assigning the result. For example, \code{some_object \%<>\% foo \%>\% bar} is equivalent to \code{some_object <- some_object \%>\% foo \%>\% bar}. It must be the first pipe-operator in a chain, but otherwise it works like \code{\%>\%}.
 }
 \concept{exported functions}

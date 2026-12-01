@@ -43,9 +43,19 @@ utils::globalVariables(c(
 #' @export
 #'
 #' @examples
-#' \dontrun{
-#' # Check the "get-started" and "targets-factories" vignettes for examples
-#' }
+#' # The run must be a folder of data/cellranger_output/ in the project.
+#' project <- file.path(tempdir(), "demux_example")
+#' dir.create(file.path(project, "data", "cellranger_output", "run_1"),
+#'   recursive = TRUE, showWarnings = FALSE)
+#' old <- setwd(project)
+#' steps <- tar_demultiplex_hto(
+#'   run_id = "run_1", project_id = "MY_PROJECT", run_path = "run_1",
+#'   singlets_clusters_to_use = "clusters_0.6"
+#' )
+#' setwd(old)
+#' vapply(steps, function(t) t$settings$name, character(1))
+#'
+#' # See the "get-started" and "targets-factories" vignettes for the pipeline.
 tar_demultiplex_hto <- function(
   run_id = "ID_NAME",
   project_id = "PROJECT_ID",
@@ -57,7 +67,7 @@ tar_demultiplex_hto <- function(
   singlets_feat_to_remove = NULL,
   singlets_dim_to_use = 1:15,
   singlets_clusters_to_use = NULL,
-  run_azimuth = F,
+  run_azimuth = FALSE,
   deployment = "main",
   controller = NULL
 ) {
@@ -65,8 +75,8 @@ tar_demultiplex_hto <- function(
     stop("Run path must be a valid path pointing to a file inside the 'data/cellranger_output/' folder! 1")
   } else if (fs::is_absolute_path(run_path) &&
     !startsWith(
-      normalizePath(run_path, winslash = "/", mustWork = F),
-      normalizePath("./data/cellranger_output/", winslash = "/", mustWork = F)
+      normalizePath(run_path, winslash = "/", mustWork = FALSE),
+      normalizePath("./data/cellranger_output/", winslash = "/", mustWork = FALSE)
     )
   ) {
     stop("Run path must be a valid path pointing to a file inside the 'data/cellranger_output/' folder! 2")

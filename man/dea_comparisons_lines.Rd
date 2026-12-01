@@ -10,6 +10,7 @@ dea_comparisons_lines(
   heading = "DEA Comparisons",
   heading_level = 2L,
   fig_id_prefix = "cmp",
+  hide_untested = TRUE,
   ...
 )
 }
@@ -25,6 +26,13 @@ chunks and label the child tabs.}
 per-comparison tabs are nested one level below).}
 
 \item{fig_id_prefix}{Prefix used to build each comparison's chunk-label id.}
+
+\item{hide_untested}{Leave out the comparisons that could not be tested at
+the level(s) shown (not computed at all, or e.g. too few replicates for
+the pseudobulk level), and say how many were left out after the tabset
+(default \code{TRUE}). The testability summary and the composition plots still
+cover them. \code{FALSE} gives them a tab with their comparison summary, as
+before 1.10.0.}
 
 \item{...}{Passed on to \code{\link[=dea_report_lines]{dea_report_lines()}} for every comparison (e.g.
 \code{cluster_word}, \code{levels}, \code{meta}, \code{interactive_plots}, \code{clusters_to_show},
@@ -46,4 +54,105 @@ tabs are grouped under a single "DEA Comparisons" tab (a sibling of the
 The generated per-comparison chunks reference each object as
 \code{obj_name[["<comparison name>"]]}, so only the LIST variable (\code{obj_name}) needs
 to be bound in the environment passed to \code{\link[knitr:knit_child]{knitr::knit_child()}}.
+
+Each tab name is coloured by the outcome of its comparison at the level(s)
+shown: blue when at least one gene passes the adjusted-p cutoff, red when
+none does, black for the selected tab. The colours are set by a small
+\verb{<style>} block emitted once, before the tabset.
+}
+\examples{
+# A small scitargets_dea object built by hand, standing in for the output of
+# run_dea(): synthetic single-cell results for 200 genes, one GO table (BP,
+# up-regulated genes) and one GSEA collection.
+set.seed(1)
+genes <- paste0("GENE", seq_len(200))
+p <- stats::runif(200)^4
+de <- data.frame(
+  Gene = genes,
+  avg_log2FC = stats::rnorm(200),
+  p_val = p,
+  p_val_adj = stats::p.adjust(p, method = "BH"),
+  pct.1 = stats::runif(200),
+  pct.2 = stats::runif(200)
+)
+go_terms <- data.frame(
+  GO.ID = sprintf("GO:\%07d", 1:4),
+  Term = c(
+    "T cell activation", "cytokine production",
+    "cell migration", "apoptotic process"
+  ),
+  Annotated = c(120L, 90L, 150L, 200L),
+  Significant = c(12L, 8L, 7L, 6L),
+  Expected = c(4.1, 3.2, 5.0, 6.8),
+  pval = c(1e-5, 4e-4, 0.01, 0.2),
+  adjpval = c(4e-5, 8e-4, 0.013, 0.2),
+  Enrichment = c(2.9, 2.5, 1.4, 0.9),
+  Genes = c("GENE1, GENE2", "GENE3", "GENE4, GENE5", "GENE6")
+)
+go_bp_up <- list(
+  status = "computed",
+  reason = NULL,
+  res.table = go_terms,
+  plot_data = transform(
+    go_terms,
+    Term_wrapped = Term, neg_log10_adjpval = -log10(adjpval)
+  ),
+  params = list(p_adj_cutoff = 0.05),
+  foreground_genes = genes[1:20],
+  background_genes = genes
+)
+gsea_hallmark <- list(
+  collection = "Hallmark",
+  res.table = data.frame(
+    pathway = c(
+      "HALLMARK_INTERFERON_GAMMA_RESPONSE",
+      "HALLMARK_TNFA_SIGNALING_VIA_NFKB",
+      "HALLMARK_E2F_TARGETS"
+    ),
+    pval = c(1e-4, 0.002, 0.03),
+    padj = c(5e-4, 0.006, 0.05),
+    NES = c(2.1, 1.7, -1.5),
+    size = c(150L, 180L, 190L),
+    leadingEdge = c("GENE1, GENE7", "GENE2, GENE9", "GENE11")
+  ),
+  params = list(padj_cutoff = 0.05, top_nodes = 20L)
+)
+dea <- scitargets_dea(
+  comparison_name = "CR::NR::1",
+  group_by = "clinical_group", cluster_by = "cluster", cluster = "1",
+  groups = c("CR", "NR"), group1 = "CR", group2 = "NR",
+  levels = "single_cell", pseudobulk_unit = "patient_id",
+  n_cells = data.frame(comparison_group = c("CR", "NR"), N = c(150L, 170L)),
+  de = list(single_cell = de),
+  go = list(single_cell = list(up = list(BP = go_bp_up))),
+  gsea = list(single_cell = list(Hallmark = gsea_hallmark)),
+  de_params = list(), go_params = list(top_nodes = 20L),
+  gsea_params = list(top_nodes = 20L),
+  status = "computed", reason = NA_character_
+)
+# A list of three comparisons, standing in for tar_read() of the run_dea()
+# branches: `dea` (cluster 1, with DE genes), the same comparison in cluster 2
+# with no gene passing the cutoff, and one that could not be tested.
+dea_none <- dea
+dea_none@comparison_name <- "CR::NR::2"
+dea_none@cluster <- "2"
+dea_none@de$single_cell$p_val_adj <- 1
+dea_untested <- scitargets_dea(
+  comparison_name = "CR::NR::3",
+  group_by = "clinical_group", cluster_by = "cluster", cluster = "3",
+  groups = c("CR", "NR"), group1 = "CR", group2 = "NR",
+  levels = character(), pseudobulk_unit = character(),
+  n_cells = data.frame(comparison_group = "CR", N = 2L),
+  de = list(), go = list(), gsea = list(),
+  de_params = list(), go_params = list(), gsea_params = list(),
+  status = "not_computed",
+  reason = "Not computed: at least one group has fewer than 3 cells."
+)
+comparisons <- list(dea, dea_none, dea_untested)
+names(comparisons) <- vapply(comparisons, function(d) d@comparison_name, "")
+lines <- dea_comparisons_lines(comparisons, obj_name = "comparisons")
+# One blue tab (DE genes), one red tab (none); the untested comparison is
+# left out and counted in a note after the tabset.
+grep("^### ", lines, value = TRUE)
+tail(lines, 2)
 }

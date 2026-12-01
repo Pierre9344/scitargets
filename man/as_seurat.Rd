@@ -47,9 +47,9 @@ branches each need the object should memoise on its own side rather than pay
 the read per branch.
 }
 \examples{
-\dontrun{
-# Both of these give the object:
-as_seurat(seurat_obj)
-as_seurat("out/seurat/merged_filtered.qs2")
-}
+obj <- SeuratObject::pbmc_small
+path <- save_seurat(obj, tempfile(fileext = ".rds"))
+
+# The object and the path to it both give the object back.
+identical(dim(as_seurat(obj)), dim(as_seurat(path)))
 }

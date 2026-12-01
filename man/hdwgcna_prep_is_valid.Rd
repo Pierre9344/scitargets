@@ -38,3 +38,11 @@ The file is read in full, because a truncated copy is exactly the failure
 this is meant to catch and only a real read finds it. That costs one extra
 read of the object per pipeline run.
 }
+\examples{
+# No file yet: the pipeline builds it.
+hdwgcna_prep_is_valid(tempfile(fileext = ".qs2"))
+
+# A Seurat object that never went through SetupForWGCNA():
+path <- save_seurat(SeuratObject::pbmc_small, tempfile(fileext = ".rds"))
+hdwgcna_prep_is_valid(path)
+}

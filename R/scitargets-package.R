@@ -29,7 +29,7 @@
 #' 5. [write_dea_xlsx] / [dea_write_xlsx]: write an xlsx report; [dea_report_lines]: generate Quarto report sections.
 #'
 #' ## Exported functions:
-#' - magrittr pipes: \link[magrittr]{%>%}, \link[magrittr]{%<>%}
+#' - magrittr pipes: \code{\link[magrittr:pipe]{\%>\%}}, \code{\link[magrittr:compound]{\%<>\%}}
 #'
 #' @docType package
 #' @name scitargets

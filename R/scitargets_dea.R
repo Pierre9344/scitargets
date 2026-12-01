@@ -43,6 +43,11 @@ DataFrame <- S7::new_S3_class("data.frame")
 #' @param status Either `"computed"` or `"not_computed"`.
 #' @param reason Length-1 explanation when `status == "not_computed"`.
 #' @returns An S7 `scitargets_dea` object generator.
+#' @example inst/examples/scitargets_dea_object.R
+#' @examples
+#' dea
+#' dea@group1
+#' dea@levels
 #' @export
 scitargets_dea <- S7::new_class(
   "scitargets_dea",
@@ -112,11 +117,9 @@ scitargets_dea <- S7::new_class(
     if (length(self@species) != 1L || !self@species %in% c("human", "mouse")) {
       problems <- c(problems, "@species must be 'human' or 'mouse' (only human and mouse are supported).")
     }
-    if (!is.list(self@pca)) {
-      problems <- c(problems, "@pca must be a list.")
-    }
-    if (!is.list(self@padj_cutoffs) ||
-      !all(vapply(
+    # @pca and @padj_cutoffs are typed class_list, so S7 has already rejected
+    # anything that is not a list before the validator runs.
+    if (!all(vapply(
         self@padj_cutoffs,
         function(v) is.numeric(v) && length(v) == 1L && v > 0 && v <= 1,
         logical(1L)
@@ -136,6 +139,10 @@ scitargets_dea <- S7::new_class(
 #'
 #' @param x Any object.
 #' @returns A logical scalar.
+#' @example inst/examples/scitargets_dea_object.R
+#' @examples
+#' is_scitargets_dea(dea)
+#' is_scitargets_dea(list(dea))
 #' @export
 is_scitargets_dea <- function(x) {
   # S7_inherits is the reliable check: inside a package the S7 class name is
@@ -153,9 +160,18 @@ is_scitargets_dea <- function(x) {
 #'
 #' @param x A [scitargets_dea], or an arbitrarily nested list of them.
 #' @returns A named list of [scitargets_dea] objects.
+#' @example inst/examples/scitargets_dea_object.R
+#' @examples
+#' # tar_read() of a branching target gives one list element per branch,
+#' # sometimes nested; this flattens it, keyed by comparison name.
+#' branches <- list(list(dea), list(dea))
+#' names(normalize_dea_list(branches))
 #' @export
 normalize_dea_list <- function(x) {
-  out <- list()
+  # The recursion collects the objects into this accumulator, an explicit
+  # environment rather than `<<-` into the enclosing function.
+  acc <- new.env(parent = emptyenv())
+  acc$out <- list()
 
   add_one <- function(value, name = NULL) {
     if (is_scitargets_dea(value)) {
@@ -163,7 +179,7 @@ normalize_dea_list <- function(x) {
       if (is.null(nm) || is.na(nm) || identical(nm, "")) {
         nm <- value@comparison_name
       }
-      out[[nm]] <<- value
+      acc$out[[nm]] <- value
       return(invisible(NULL))
     }
 
@@ -181,7 +197,7 @@ normalize_dea_list <- function(x) {
   }
 
   add_one(x)
-  out
+  acc$out
 }
 
 # -----------------------------------------------------------------------------
@@ -200,6 +216,18 @@ normalize_dea_list <- function(x) {
 #'   `n_terms` caps how many top rows (by adjusted p-value) are returned -- `NULL`
 #'   (default) uses the object's `top_nodes`, `Inf` returns the entire table.
 #' @returns A data.frame, HTML string, or plot object depending on the generic.
+#' @example inst/examples/scitargets_dea_object.R
+#' @examples
+#' head(markers_table(dea))
+#' volcano_plot(dea)
+#'
+#' go_table(dea, direction = "up", ontology = "BP")
+#' go_barplot(dea, direction = "up", ontology = "BP")
+#'
+#' # A result that was not computed gives an empty table or a placeholder plot
+#' # rather than an error, so a report can call every accessor unconditionally.
+#' go_table(dea, direction = "down", ontology = "BP")
+#' pca_plot(dea)
 #' @name dea_accessors
 #' @export
 markers_table <- S7::new_generic("markers_table", "x")
@@ -226,10 +254,14 @@ go_barplot <- S7::new_generic("go_barplot", "x")
 go_cnetplot <- S7::new_generic("go_cnetplot", "x")
 #' Write a [scitargets_dea] object to an xlsx report
 #'
-#' @param x A [scitargets_dea] object.
+#' @inheritParams dea_accessors
 #' @param ... Passed to the method, e.g. `out_dir` (output directory) and
 #'   `levels` (which differential-expression level(s) to write).
 #' @returns The path to the written xlsx file (invisibly via the method).
+#' @example inst/examples/scitargets_dea_object.R
+#' @examples
+#' path <- dea_write_xlsx(dea, out_dir = tempdir())
+#' basename(path)
 #' @export
 dea_write_xlsx <- S7::new_generic("dea_write_xlsx", "x")
 
@@ -724,6 +756,11 @@ S7::method(dea_write_xlsx, scitargets_dea) <- function(x, out_dir = "./out/clini
 #' @param out_dir Output directory; per-level subfolders are created under it.
 #' @param levels Which levels to write (default both single_cell and pseudobulk).
 #' @returns The paths to the written xlsx files.
+#' @example inst/examples/scitargets_dea_object.R
+#' @examples
+#' # A mapped branch is a length-one list:
+#' paths <- write_dea_xlsx(list(dea), out_dir = tempdir(), levels = "single_cell")
+#' basename(paths)
 #' @export
 write_dea_xlsx <- function(x, out_dir = "./out/clinical_markers",
                            levels = c("single_cell", "pseudobulk")) {
@@ -762,8 +799,8 @@ resolve_group_comparisons <- function(group_levels, groups = NA) {
   invalid <- setdiff(groups, group_levels)
   if (length(invalid) > 0L) {
     stop(
-      "Invalid group name(s): ", paste(invalid, collapse = ", "),
-      ". Available groups: ", paste(group_levels, collapse = ", "),
+      "Invalid group name(s): ", toString(invalid),
+      ". Available groups: ", toString(group_levels),
       call. = FALSE
     )
   }
@@ -789,7 +826,7 @@ resolve_group_comparisons <- function(group_levels, groups = NA) {
 #' Returns one row per (cluster x group-pair) comparison that has both groups
 #' present (with at least `min_cells_per_group` cells) inside the cluster.
 #'
-#' @param meta A metadata data.frame (e.g. `seurat_obj@meta.data`).
+#' @inheritParams composition_plot
 #' @param group_by Name of the column holding the group labels.
 #' @param cluster_by Name of the column holding the clustering (must differ from
 #'   `group_by`).
@@ -801,6 +838,14 @@ resolve_group_comparisons <- function(group_levels, groups = NA) {
 #' @param min_cells_per_group Minimum cells per group within a cluster.
 #' @returns A data.frame with columns comparison_name, group1, group2, cluster,
 #'   group_by, cluster_by.
+#' @example inst/examples/clinical_meta.R
+#' @examples
+#' # Every pair of groups in every cluster:
+#' dea_comparisons(meta, group_by = "clinical_group", cluster_by = "cluster")
+#'
+#' # One group against the rest, in two clusters only:
+#' dea_comparisons(meta, group_by = "clinical_group", cluster_by = "cluster",
+#'   groups = "CR", clusters = c("1", "2"))
 #' @export
 dea_comparisons <- function(meta,
                             group_by,
@@ -920,19 +965,21 @@ run_deseq2 <- function(counts, col_data, group1, group2,
       stop(
         "For pb_test = 'LRT', the reduced formula should retain all non-group terms ",
         "from the full design. Missing from reduced formula: ",
-        paste(missing_reduced_terms, collapse = ", "),
+        toString(missing_reduced_terms),
         ". For example, if design = '~ batch + sex + group', use reduced = '~ batch + sex'.",
         call. = FALSE
       )
     }
 
-    group_interaction_terms <- grep("(^|:)group(:|$)", full_terms, value = TRUE)
+    # Interactions only: the pattern also matches the `group` main term, which
+    # the full design must contain, so it is removed before the check.
+    group_interaction_terms <- setdiff(grep("(^|:)group(:|$)", full_terms, value = TRUE), "group")
     if (length(group_interaction_terms) > 0L) {
       stop(
         "pb_test = 'LRT' with group interactions is not supported in this pairwise ",
         "GO/GSEA pipeline because the LRT p-value is not a simple signed group1-vs-group2 test. ",
         "Problematic term(s): ",
-        paste(group_interaction_terms, collapse = ", "),
+        toString(group_interaction_terms),
         call. = FALSE
       )
     }
@@ -1041,13 +1088,14 @@ run_deseq2 <- function(counts, col_data, group1, group2,
 #'
 #' @param seurat_obj A Seurat object, or a path to a file holding one (see
 #'   [as_seurat()] for the file types accepted).
-#' @param group_by Metadata column holding the group labels.
+#' @inheritParams scitargets_dea
 #' @param cluster_by Metadata column holding the clustering (must differ from
 #'   `group_by`); pass `character()` / `NA` to compare across all cells.
-#' @param cluster The cluster value this comparison sits in.
-#' @param group1,group2 The two groups; `group2 = "rest"` means one-vs-rest.
 #' @param level One of "both" (default), "single_cell", "pseudobulk".
 #' @param run_go,run_gsea Whether to run the enrichment analyses (default TRUE).
+#'   GO needs topGO attached, not only installed (`library(topGO)`, or `topGO`
+#'   in `tar_option_set(packages = )`): it builds its GO term tables when
+#'   attached.
 #'   GSEA needs a valid signed gene ranking, so it is computed only where that
 #'   holds (a warning is emitted, and the level's GSEA tab is omitted from the
 #'   report, otherwise):
@@ -1184,6 +1232,27 @@ run_deseq2 <- function(counts, col_data, group1, group2,
 #'   cutoff is additionally passed to `DESeq2::results(alpha = )`, so DESeq2's
 #'   independent filtering is optimised for that FDR threshold.
 #' @returns A [scitargets_dea] object.
+#' @examples
+#' # Single-cell level only, without GO and GSEA, on Seurat's small PBMC
+#' # object: groups g1 vs g2 inside cluster 0.
+#' res <- run_dea(SeuratObject::pbmc_small,
+#'   group_by = "groups", cluster_by = "RNA_snn_res.1", cluster = "0",
+#'   group1 = "g1", group2 = "g2", level = "single_cell",
+#'   run_go = FALSE, run_gsea = FALSE, assay_sc = "RNA"
+#' )
+#' res
+#' head(markers_table(res))
+#'
+#' \dontrun{
+#' # Both levels with GO and GSEA, as in a pipeline (the pseudobulk level needs
+#' # at least `min_replicates` patients per group):
+#' res <- run_dea(seurat_obj,
+#'   group_by = "clinical_group", cluster_by = "clusters_0.6", cluster = "1",
+#'   group1 = "CR", group2 = "NR", pseudobulk_unit = "patient_id",
+#'   go_params = list(ontology = c("BP", "MF")),
+#'   gsea_params = list(collections = "Hallmark")
+#' )
+#' }
 #' @export
 run_dea <- function(seurat_obj,
                     group_by,
@@ -1350,7 +1419,7 @@ run_dea <- function(seurat_obj,
 
   # Guard: both groups must have enough cells overall.
   if (length(grp_n) < 2L ||
-    any(is.na(grp_n[c(group1, ref)])) ||
+    anyNA(grp_n[c(group1, ref)]) ||
     any(grp_n[c(group1, ref)] < min_cells_per_group)) {
     reason <- paste0(
       "Not computed: at least one group has fewer than ",
@@ -1540,6 +1609,16 @@ run_dea <- function(seurat_obj,
 #'   "Hallmark", "GO:BP", "C7:ImmuneSigDB".
 #' @param species Species name passed to [msigdbr::msigdbr()].
 #' @returns A named list (collection-label -> named list of gene-symbol vectors).
+#' @examples
+#' \donttest{
+#' # Queries msigdbr, which can take a few seconds per collection.
+#' pathways <- get_msigdbr_pathways("Hallmark")
+#' length(pathways$Hallmark)
+#' head(pathways$Hallmark[[1]])
+#'
+#' # Build the list once and pass it to run_dea() to skip the query:
+#' # run_dea(..., gsea_params = list(pathways = pathways))
+#' }
 #' @export
 get_msigdbr_pathways <- function(collections = names(.MSIGDB_COLLECTION_MAP),
                                  species = "Homo sapiens") {
@@ -1597,7 +1676,7 @@ compute_gsea_collection <- function(ranks, pathways, params, collection) {
   if ("leadingEdge" %in% colnames(fg)) {
     fg$leadingEdge <- vapply(
       fg$leadingEdge,
-      function(g) paste(g, collapse = ", "),
+      toString,
       character(1)
     )
   }
@@ -1641,12 +1720,16 @@ compute_gsea <- function(markers, pathways_by_collection, gsea_params = list()) 
 
 #' GSEA accessors for [scitargets_dea]
 #'
-#' @param x A [scitargets_dea] object.
+#' @inheritParams dea_accessors
 #' @param ... Passed to methods (e.g. `level`, `collection`). The `gsea_table`
 #'   method also accepts `n_terms`: the full GSEA table is stored, and `n_terms`
 #'   caps how many top rows (by adjusted p-value) are returned -- `NULL` (default)
 #'   uses the object's `top_nodes`, `Inf` returns the entire table.
 #' @returns `gsea_table` returns a data.frame; `gsea_barplot` returns a ggplot.
+#' @example inst/examples/scitargets_dea_object.R
+#' @examples
+#' gsea_table(dea, collection = "Hallmark")
+#' gsea_barplot(dea, collection = "Hallmark")
 #' @name gsea_accessors
 #' @export
 gsea_table <- S7::new_generic("gsea_table", "x")
@@ -1739,7 +1822,7 @@ S7::method(gsea_barplot, scitargets_dea) <- function(x,
   sig$enriched_group <- ifelse(sig$NES > 0, g1, g2)
 
   sig <- sig[order(sig$bar), , drop = FALSE]
-  sig$pathway_label <- stringr::str_wrap(gsub("_", " ", sig$pathway), width = 45)
+  sig$pathway_label <- stringr::str_wrap(gsub("_", " ", sig$pathway, fixed = TRUE), width = 45)
   sig$pathway_label <- factor(sig$pathway_label, levels = unique(sig$pathway_label))
 
   # Build the tooltip column BEFORE constructing the plot, so the (interactive)
@@ -1812,6 +1895,9 @@ S7::method(gsea_barplot, scitargets_dea) <- function(x,
 #'   (default FALSE).
 #' @param width_svg,height_svg girafe canvas size (interactive only).
 #' @returns A ggplot (static) or girafe (interactive) object.
+#' @example inst/examples/clinical_meta.R
+#' @examples
+#' composition_plot(meta, state_col = "cluster", group_col = "clinical_group")
 #' @export
 composition_plot <- function(meta,
                              state_col,
@@ -1880,15 +1966,13 @@ composition_plot <- function(meta,
 #' groups, with jittered per-patient points. Computed from a metadata data.frame
 #' (whole dataset).
 #'
-#' @param meta A metadata data.frame (e.g. `seurat_obj@meta.data`).
-#' @param state_col Metadata column holding the cell-state / cluster annotation.
-#'   Cells with `NA` here are dropped.
-#' @param group_col Clinical-group column (default "cohort_clinic_preterrah").
-#' @param patient_col Patient / replicate column (default "patient_id").
+#' @inheritParams composition_plot
 #' @param interactive If TRUE, return a ggiraph girafe whose jittered points carry
 #'   per-patient tooltips; otherwise a static ggplot (default FALSE).
-#' @param width_svg,height_svg girafe canvas size (interactive only).
 #' @returns A ggplot (static) or girafe (interactive) object.
+#' @example inst/examples/clinical_meta.R
+#' @examples
+#' composition_boxplot(meta, state_col = "cluster", group_col = "clinical_group")
 #' @export
 composition_boxplot <- function(meta,
                                 state_col,
@@ -1958,6 +2042,13 @@ composition_boxplot <- function(meta,
 #' @param padj_cutoff Adjusted-p cutoff for calling a gene DE; `NULL` uses each
 #'   object's stored per-level cutoff.
 #' @returns A ggplot (UpSet) object, or a placeholder when there are no DE genes.
+#' @example inst/examples/scitargets_dea_object.R
+#' @example inst/examples/scitargets_dea_list.R
+#' @examples
+#' if (requireNamespace("ggupset", quietly = TRUE)) {
+#'   # Only the comparisons with DE genes form sets:
+#'   dea_upset_plot(comparisons, direction = "up")
+#' }
 #' @export
 dea_upset_plot <- function(x,
                            direction = c("both", "up", "down"),
@@ -1965,7 +2056,7 @@ dea_upset_plot <- function(x,
                            comparisons = NA,
                            padj_cutoff = NULL) {
   direction <- match.arg(direction)
-  if (!requireNamespace("ggupset", quietly = TRUE)) {
+  if (!.has_pkg("ggupset")) {
     stop("Package 'ggupset' is required for UpSet plots; install it with ",
       "install.packages('ggupset').",
       call. = FALSE
@@ -2025,6 +2116,15 @@ dea_upset_plot <- function(x,
 #' @param heading Section heading text.
 #' @param fig_id A unique id used to build the figure chunk labels.
 #' @returns A character vector of Quarto/knitr lines.
+#' @example inst/examples/scitargets_dea_object.R
+#' @example inst/examples/scitargets_dea_list.R
+#' @examples
+#' lines <- dea_upset_lines(comparisons, obj_name = "comparisons",
+#'   directions = c("up", "down"))
+#' cat(lines, sep = "\n")
+#'
+#' # In a Quarto page, with `comparisons` bound in the environment:
+#' # cat(knitr::knit_child(text = lines, quiet = TRUE), sep = "\n")
 #' @export
 dea_upset_lines <- function(x,
                             obj_name = "clinical_comparisons",
@@ -2037,10 +2137,10 @@ dea_upset_lines <- function(x,
                             heading = "DE-gene overlap (UpSet)",
                             fig_id = "upset") {
   directions <- match.arg(directions, several.ok = TRUE)
-  h <- paste(rep("#", heading_level), collapse = "")
-  h2 <- paste(rep("#", heading_level + 1L), collapse = "")
+  h <- strrep("#", heading_level)
+  h2 <- strrep("#", heading_level + 1L)
   dlab <- c(down = "Down-regulated", up = "Up-regulated", both = "All DE genes")
-  lit <- function(v) paste(deparse(v), collapse = " ")
+  lit <- deparse1
   getd <- function(fd, key, default) {
     if (is.null(fd)) {
       return(default)
@@ -2098,6 +2198,13 @@ dea_upset_lines <- function(x,
 #' @param interactive If TRUE, return a ggiraph girafe with per-tile tooltips.
 #' @param width_svg,height_svg girafe canvas size (interactive only).
 #' @returns A ggplot (static) or girafe (interactive) object.
+#' @example inst/examples/scitargets_dea_object.R
+#' @example inst/examples/scitargets_dea_list.R
+#' @examples
+#' # Without a pseudobulk PCA, "testable" says whether the level was computed
+#' # and "cells" reads the stored cell counts.
+#' dea_testability_heatmap(comparisons, metric = "testable", level = "single_cell")
+#' dea_testability_heatmap(comparisons, metric = "cells", level = "single_cell")
 #' @export
 dea_testability_heatmap <- function(x,
                                     metric = c("testable", "patients", "cells", "outliers"),
@@ -2182,19 +2289,20 @@ dea_testability_heatmap <- function(x,
 #' Mirrors [dea_upset_lines()]: pass to [knitr::knit_child()] with `obj_name`
 #' bound to the comparison list.
 #'
+#' @inheritParams dea_gsea_yield_lines
 #' @param x A list of [scitargets_dea] objects.
-#' @param obj_name Variable the generated chunks reference (default
-#'   "clinical_comparisons").
 #' @param metrics Any of "testable", "patients", "cells" (default all three);
 #'   each is shown as a Before/After-outlier-removal tabset when any comparison
 #'   has flagged outliers. An "Outliers removed" heatmap is appended in that case.
-#' @param level Differential-expression level (default "pseudobulk").
-#' @param interactive Render the heatmaps interactively (ggiraph).
 #' @param fig_dims Optional named list keyed by metric with `width`/`height`.
-#' @param heading_level Section heading level (default 2).
-#' @param heading Section heading text.
-#' @param fig_id Unique id for the chunk labels.
 #' @returns A character vector of Quarto/knitr lines.
+#' @example inst/examples/scitargets_dea_object.R
+#' @example inst/examples/scitargets_dea_list.R
+#' @examples
+#' lines <- dea_testability_lines(comparisons, obj_name = "comparisons",
+#'   level = "single_cell", metrics = "testable",
+#'   fig_dims = list(testable = c(width = 6, height = 4)))
+#' cat(lines, sep = "\n")
 #' @export
 dea_testability_lines <- function(x,
                                   obj_name = "clinical_comparisons",
@@ -2279,15 +2387,15 @@ dea_testability_lines <- function(x,
 #' white (`NA`) when the collection was not computed for that comparison, and
 #' grey / 0 when it was computed but no gene set passed the cutoff.
 #'
-#' @param x A list of [scitargets_dea] objects (or anything
-#'   [normalize_dea_list()] accepts).
+#' @inheritParams dea_testability_heatmap
 #' @param collection MSigDB collection name (e.g. "Hallmark", "GO:BP", "C7").
-#' @param level Differential-expression level (default "pseudobulk").
 #' @param padj_cutoff Adjusted-p cutoff for counting a gene set as enriched;
 #'   `NULL` (default) uses each comparison's stored GSEA cutoff (else 0.05).
-#' @param interactive If TRUE, return a ggiraph girafe with per-tile tooltips.
-#' @param width_svg,height_svg girafe canvas size (interactive only).
 #' @returns A ggplot (static) or girafe (interactive) object.
+#' @example inst/examples/scitargets_dea_object.R
+#' @example inst/examples/scitargets_dea_list.R
+#' @examples
+#' dea_gsea_yield_heatmap(comparisons, collection = "Hallmark", level = "single_cell")
 #' @export
 dea_gsea_yield_heatmap <- function(x,
                                    collection,
@@ -2300,7 +2408,7 @@ dea_gsea_yield_heatmap <- function(x,
     collection = collection, level = level,
     padj_cutoff = padj_cutoff
   )
-  if (is.null(df) || nrow(df) == 0L || !any(!is.na(df$value))) {
+  if (is.null(df) || nrow(df) == 0L || all(is.na(df$value))) {
     return(.no_result_plot(sprintf(
       "No GSEA results for collection '%s' (%s level).", collection, level
     )))
@@ -2356,11 +2464,9 @@ dea_gsea_yield_heatmap <- function(x,
 #' [knitr::knit_child()] with `obj_name` bound (to the comparison list) in the
 #' environment. When no GSEA was computed at `level`, a short note is emitted.
 #'
+#' @inheritParams dea_upset_lines
 #' @param x A list of [scitargets_dea] objects (used at generation time to find
 #'   the collections present at `level`).
-#' @param obj_name Name of the variable the generated chunks reference (must be
-#'   bound to the same comparison list in the knit environment; default
-#'   "clinical_comparisons").
 #' @param collections `NULL` (default) = every collection present across the
 #'   comparisons at `level`, or a character vector of collection names to
 #'   restrict to (in the given order).
@@ -2371,10 +2477,12 @@ dea_gsea_yield_heatmap <- function(x,
 #' @param fig_dims Optional named list keyed by collection, each a named vector
 #'   or list with `width` and/or `height` (Quarto `fig-width`/`fig-height`).
 #'   Missing values fall back to 8 x 6.
-#' @param heading_level Markdown heading level for the section title (default 2).
-#' @param heading Section heading text.
-#' @param fig_id A unique id used to build the figure chunk labels.
 #' @returns A character vector of Quarto/knitr lines.
+#' @example inst/examples/scitargets_dea_object.R
+#' @example inst/examples/scitargets_dea_list.R
+#' @examples
+#' cat(dea_gsea_yield_lines(comparisons, obj_name = "comparisons",
+#'   level = "single_cell"), sep = "\n")
 #' @export
 dea_gsea_yield_lines <- function(x,
                                  obj_name = "clinical_comparisons",
@@ -2386,10 +2494,10 @@ dea_gsea_yield_lines <- function(x,
                                  heading_level = 2L,
                                  heading = "GSEA yield (enriched gene sets)",
                                  fig_id = "gsea-yield") {
-  h <- paste(rep("#", heading_level), collapse = "")
-  h2 <- paste(rep("#", heading_level + 1L), collapse = "")
+  h <- strrep("#", heading_level)
+  h2 <- strrep("#", heading_level + 1L)
   ibool <- if (isTRUE(interactive)) "TRUE" else "FALSE"
-  lit <- function(v) paste(deparse(v), collapse = " ")
+  lit <- deparse1
   getd <- function(fd, key, default) {
     if (is.null(fd)) {
       return(default)
@@ -2405,7 +2513,7 @@ dea_gsea_yield_lines <- function(x,
   }
   for (col in cols) {
     lines <- c(lines, paste(h2, col), "")
-    has_yield <- any(!is.na(.dea_gsea_yield_data(
+    has_yield <- !all(is.na(.dea_gsea_yield_data(
       x,
       collection = col, level = level, padj_cutoff = padj_cutoff
     )$value))
@@ -2447,9 +2555,12 @@ dea_gsea_yield_lines <- function(x,
 #'   functions (state default has none; group/patient default to
 #'   "cohort_clinic_preterrah" / "patient_id").
 #' @param interactive Render the plots interactively (ggiraph) or static.
-#' @param heading_level,heading Section heading level / text (for the TOC).
-#' @param fig_id Unique id for the chunk labels.
+#' @inheritParams dea_upset_lines
 #' @returns A character vector of Quarto/knitr lines.
+#' @examples
+#' lines <- composition_lines("meta", state_col = "cluster",
+#'   group_col = "clinical_group")
+#' cat(lines, sep = "\n")
 #' @export
 composition_lines <- function(meta_name = "clinical_meta",
                               state_col,
@@ -2459,7 +2570,7 @@ composition_lines <- function(meta_name = "clinical_meta",
                               heading_level = 2L,
                               heading = "Cell-state composition",
                               fig_id = "composition") {
-  h <- paste(rep("#", heading_level), collapse = "")
+  h <- strrep("#", heading_level)
   q <- function(s) shQuote(s)
   cargs <- sprintf(
     "%s, state_col = %s, group_col = %s, patient_col = %s, interactive = %s",
@@ -2492,6 +2603,10 @@ composition_lines <- function(meta_name = "clinical_meta",
 #' @param features Character vector of genes to show.
 #' @param group_by Metadata column to group cells by (default the active idents).
 #' @returns A ggplot (DoHeatmap), or a placeholder when nothing can be plotted.
+#' @examples
+#' top_de_heatmap(SeuratObject::pbmc_small,
+#'   features = c("CD3E", "MS4A1", "CD79A", "GNLY", "NKG7"),
+#'   group_by = "RNA_snn_res.1")
 #' @export
 top_de_heatmap <- function(seurat_obj, features, group_by = NULL) {
   if (!inherits(seurat_obj, "Seurat")) {
@@ -2528,7 +2643,8 @@ top_de_heatmap <- function(seurat_obj, features, group_by = NULL) {
 #' passing `clusters_to_show` / `groups_to_show`). Emitted only when `seurat_obj`
 #' is a valid Seurat object AND at least one shown comparison has DE genes.
 #'
-#' @param x A list of [scitargets_dea] objects.
+#' @inheritParams dea_testability_lines
+#' @inheritParams dea_upset_lines
 #' @param seurat_obj The Seurat object used for the cell-level heatmap, checked at
 #'   generation time; if not a Seurat object nothing is emitted.
 #' @param seurat_name Name of the Seurat variable the generated chunk references
@@ -2543,9 +2659,15 @@ top_de_heatmap <- function(seurat_obj, features, group_by = NULL) {
 #' @param chunk_opts Named list of Quarto chunk options for the heatmap chunk:
 #'   `n_top` (number of top genes per comparison, default 20), plus `column`
 #'   (default "screen-outset"), `label`, `caption`, `fig_width`, `fig_height`.
-#' @param heading_level,heading Section heading level / text (for the TOC).
-#' @param fig_id Unique id for the chunk label.
 #' @returns A character vector of Quarto/knitr lines (empty when nothing to show).
+#' @example inst/examples/scitargets_dea_object.R
+#' @example inst/examples/scitargets_dea_list.R
+#' @examples
+#' # The Seurat object is only checked here; the generated chunk draws the
+#' # heatmap from the object bound to `seurat_name` when the page is knitted.
+#' lines <- dea_top_de_lines(comparisons, seurat_obj = SeuratObject::pbmc_small,
+#'   seurat_name = "seurat_obj", chunk_opts = list(n_top = 5, fig_height = 6))
+#' cat(lines, sep = "\n")
 #' @export
 dea_top_de_lines <- function(x,
                              seurat_obj = NULL,
@@ -2571,8 +2693,8 @@ dea_top_de_lines <- function(x,
     return(character())
   }
 
-  h <- paste(rep("#", heading_level), collapse = "")
-  lit <- function(v) paste(deparse(v), collapse = " ")
+  h <- strrep("#", heading_level)
+  lit <- deparse1
   opts <- .dea_chunk_opts(
     chunk_opts,
     default_label = sprintf("fig-%s", .dea_sanitize_id(fig_id, level %||% "")),
@@ -2603,7 +2725,7 @@ dea_top_de_lines <- function(x,
 #' Pass the result to [knitr::knit_child()] with an environment in which
 #' `obj_name` is bound to the object.
 #'
-#' @param x A [scitargets_dea] object.
+#' @inheritParams dea_accessors
 #' @param fig_id A unique id used to build figure/table chunk labels.
 #' @param cluster_word How to refer to the cluster in the heading (e.g.
 #'   "cluster" or "Azimuth L2 annotation").
@@ -2644,7 +2766,22 @@ dea_top_de_lines <- function(x,
 #' @param available_clusters,available_groups Optional full sets of valid cluster
 #'   / group names. When supplied, a `clusters_to_show` / `groups_to_show` entry
 #'   not in these sets produces a warning callout instead of silently filtering.
+#' @param tab_class Optional CSS class for the title text, which is then written
+#'   as a Pandoc span (`[title]{.class}`). Quarto carries the span into the tab
+#'   name when the title is a tab of a `panel-tabset`, which is how
+#'   [dea_comparisons_lines()] colours its tabs. `NULL` (default) writes the
+#'   plain title.
 #' @returns A character vector of Quarto/knitr lines.
+#' @example inst/examples/scitargets_dea_object.R
+#' @examples
+#' lines <- dea_report_lines(dea, fig_id = "cr-nr-1", obj_name = "dea")
+#' cat(head(lines, 30), sep = "\n")
+#'
+#' # Display filters: a comparison outside them gives no lines.
+#' length(dea_report_lines(dea, fig_id = "x", clusters_to_show = "2"))
+#'
+#' # In a Quarto page, with `dea` bound in the environment:
+#' # cat(knitr::knit_child(text = lines, quiet = TRUE), sep = "\n")
 #' @export
 dea_report_lines <- function(x,
                              fig_id,
@@ -2665,18 +2802,23 @@ dea_report_lines <- function(x,
                                "signed_nlog10_padj",
                                "signed_nlog10_pval",
                                "signed_pval"
-                             )) {
+                             ),
+                             tab_class = NULL) {
   stopifnot(is_scitargets_dea(x))
   gsea_metric <- match.arg(gsea_metric)
   # `interactive_plots`: NA (default) -> every plot is a static ggplot2; otherwise
   # a character vector among c("pca","volcano","go","gsea") naming the plot types
   # to render interactively (ggiraph). Validate up front.
   interactive_plots <- .dea_interactive_set(interactive_plots)
-  h <- paste(rep("#", heading_level), collapse = "")
-  title <- sprintf(
-    "%s %s versus %s in %s %s",
-    h, x@group1, x@group2, cluster_word, x@cluster
+  h <- strrep("#", heading_level)
+  title_txt <- sprintf(
+    "%s versus %s in %s %s",
+    x@group1, x@group2, cluster_word, x@cluster
   )
+  if (!is.null(tab_class)) {
+    title_txt <- sprintf("[%s]{.%s}", title_txt, tab_class)
+  }
+  title <- paste(h, title_txt)
 
   # P2.14.2 display filters. If `available_*` are supplied, invalid requested
   # names produce a WARNING callout (listing the valid names). Otherwise the
@@ -2759,9 +2901,7 @@ dea_report_lines <- function(x,
     "",
     sprintf("**%s:** `%s`", cluster_word, x@cluster),
     "",
-    sprintf("**Levels shown:** %s.", paste(vapply(show_levels, .dea_level_label, character(1)),
-      collapse = ", "
-    )),
+    sprintf("**Levels shown:** %s.", toString(vapply(show_levels, .dea_level_label, character(1)))),
     ""
   )
 
@@ -2804,6 +2944,11 @@ dea_report_lines <- function(x,
 #' `obj_name[["<comparison name>"]]`, so only the LIST variable (`obj_name`) needs
 #' to be bound in the environment passed to [knitr::knit_child()].
 #'
+#' Each tab name is coloured by the outcome of its comparison at the level(s)
+#' shown: blue when at least one gene passes the adjusted-p cutoff, red when
+#' none does, black for the selected tab. The colours are set by a small
+#' `<style>` block emitted once, before the tabset.
+#'
 #' @param x A named list of [scitargets_dea] objects (or anything
 #'   [normalize_dea_list()] accepts that yields names). The names index the
 #'   chunks and label the child tabs.
@@ -2812,40 +2957,101 @@ dea_report_lines <- function(x,
 #' @param heading,heading_level Parent-tab heading text / markdown level (the
 #'   per-comparison tabs are nested one level below).
 #' @param fig_id_prefix Prefix used to build each comparison's chunk-label id.
+#' @param hide_untested Leave out the comparisons that could not be tested at
+#'   the level(s) shown (not computed at all, or e.g. too few replicates for
+#'   the pseudobulk level), and say how many were left out after the tabset
+#'   (default `TRUE`). The testability summary and the composition plots still
+#'   cover them. `FALSE` gives them a tab with their comparison summary, as
+#'   before 1.10.0.
 #' @param ... Passed on to [dea_report_lines()] for every comparison (e.g.
 #'   `cluster_word`, `levels`, `meta`, `interactive_plots`, `clusters_to_show`,
 #'   `groups_to_show`, `gsea_metric`).
 #' @returns A character vector of Quarto/knitr lines, or `character()` when no
 #'   comparison is shown (e.g. all filtered out).
+#' @example inst/examples/scitargets_dea_object.R
+#' @example inst/examples/scitargets_dea_list.R
+#' @examples
+#' lines <- dea_comparisons_lines(comparisons, obj_name = "comparisons")
+#' # One blue tab (DE genes), one red tab (none); the untested comparison is
+#' # left out and counted in a note after the tabset.
+#' grep("^### ", lines, value = TRUE)
+#' tail(lines, 2)
 #' @export
 dea_comparisons_lines <- function(x,
                                   obj_name = "clinical_comparisons",
                                   heading = "DEA Comparisons",
                                   heading_level = 2L,
                                   fig_id_prefix = "cmp",
+                                  hide_untested = TRUE,
                                   ...) {
   x_list <- normalize_dea_list(x)
   nms <- names(x_list)
-  if (length(x_list) == 0L || is.null(nms) || any(!nzchar(nms))) {
+  if (length(x_list) == 0L || is.null(nms) || !all(nzchar(nms))) {
     stop("`x` must be a named list of scitargets_dea objects.", call. = FALSE)
   }
+  dots <- list(...)
 
   inner <- character()
+  n_hidden <- 0L
   for (nm in nms) {
+    obj <- x_list[[nm]]
+    status <- .dea_tab_status(obj, levels = dots[["levels"]])
+    if (identical(status, "untested") && isTRUE(hide_untested)) {
+      # Counted only when the display filters would have shown it, so the note
+      # does not count comparisons the caller excluded on purpose.
+      shown <- .dea_show_comparison(
+        obj,
+        dots[["clusters_to_show"]] %||% NA,
+        dots[["groups_to_show"]] %||% NA
+      )
+      if (shown) n_hidden <- n_hidden + 1L
+      next
+    }
     inner <- c(inner, dea_report_lines(
-      x_list[[nm]],
+      obj,
       fig_id = .dea_sanitize_id(fig_id_prefix, nm),
       obj_name = sprintf("%s[[%s]]", obj_name, shQuote(nm)),
       heading_level = heading_level + 1L,
+      tab_class = switch(status, de = "dea-tab-de", none = "dea-tab-none", NULL),
       ...
     ))
   }
 
-  # Nothing to show (e.g. every comparison filtered out): omit the whole tab.
-  if (length(inner) == 0L) {
-    return(character())
+  hidden_note <- if (n_hidden > 0L) {
+    c(sprintf(
+      paste(
+        "%d comparison%s could not be tested at the level shown and %s not",
+        "listed above (see the testability summary)."
+      ),
+      n_hidden, if (n_hidden == 1L) "" else "s", if (n_hidden == 1L) "is" else "are"
+    ), "")
+  } else {
+    character()
   }
 
-  h <- paste(rep("#", heading_level), collapse = "")
-  c(paste(h, heading), "", "::: {.panel-tabset}", "", inner, ":::", "")
+  # Nothing to show (e.g. every comparison filtered out): omit the whole tab,
+  # except for the note when everything was hidden as untested.
+  h <- strrep("#", heading_level)
+  if (length(inner) == 0L) {
+    if (n_hidden == 0L) {
+      return(character())
+    }
+    return(c(paste(h, heading), "", hidden_note))
+  }
+
+  # Tab-name colours: blue when DE genes were found, red when none were, black
+  # for the selected tab. Quarto puts each tab heading's inline content (here
+  # the span written by dea_report_lines(tab_class = )) inside the tab's
+  # .nav-link, so the rules target the span within it.
+  style <- c(
+    "```{=html}",
+    "<style>",
+    ".nav-link .dea-tab-de { color: var(--bs-link-color, #2780e3); }",
+    ".nav-link .dea-tab-none { color: #c0392b; }",
+    ".nav-link.active .dea-tab-de, .nav-link.active .dea-tab-none { color: #000; }",
+    "</style>",
+    "```",
+    ""
+  )
+  c(paste(h, heading), "", style, "::: {.panel-tabset}", "", inner, ":::", "", hidden_note)
 }

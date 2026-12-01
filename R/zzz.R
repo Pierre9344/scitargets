@@ -1,8 +1,10 @@
 # Register S7 methods when the package is loaded.
 # See https://rconsortium.github.io/S7/articles/packages.html
+# nocov start: runs while the package loads, before covr starts counting.
 .onLoad <- function(libname, pkgname) {
   S7::methods_register()
 }
+# nocov end
 
 # Column names referenced via non-standard evaluation in dplyr/ggplot2 pipelines
 # (.build_cnet_data, .compute_topgo_result; the composition / testability / UpSet /

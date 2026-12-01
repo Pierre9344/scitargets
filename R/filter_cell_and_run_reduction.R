@@ -5,7 +5,7 @@ utils::globalVariables(c("nFeature_RNA", "percent.mt", "."))
 #' Filter cells based on the number of genes they contains and the percentage of count represented by mitochondrial genes.
 #' After the filtering, PCA, UMAP, and t-SNE are computed. The UMAP and t-SNE are based on the PCA (PC used are those whose standard deviation is superior to the median of all PC standard deviation).
 #'
-#' @param obj a Seurat object.
+#' @param obj A Seurat object.
 #' @param min_nFeature_RNA Minimum number of genes in the filtered cells.
 #' @param max_nFeature_RNA Maximum number of genes in the filtered cells.
 #' @param cutoff_percent_mt Percentage of count corresponding to mitochondrial genes used to filter the cells. Cells with that percentage or more will be removed.
@@ -17,7 +17,8 @@ utils::globalVariables(c("nFeature_RNA", "percent.mt", "."))
 #'
 #' @examples
 #' \dontrun{
-#' filter_cell_and_run_reduction(obj = Seurat_obj)
+#' raw <- load_seurat_data_10X(path = "data/cellranger_output/run_1/", id = "my_project")
+#' filtered <- filter_cell_and_run_reduction(raw, min_nFeature_RNA = 300, cutoff_percent_mt = 10)
 #' }
 filter_cell_and_run_reduction <- function(obj = NULL,
                                           min_nFeature_RNA = 200,
@@ -28,7 +29,7 @@ filter_cell_and_run_reduction <- function(obj = NULL,
     stop("obj must be a Seurat object")
   }
   local_seed <- base::ifelse(targets::tar_active(), targets::tar_seed_get(), default_seed)
-  obj %<>%
+  obj <- obj %>%
     base::subset(
       subset = nFeature_RNA > min_nFeature_RNA & nFeature_RNA < max_nFeature_RNA & percent.mt < cutoff_percent_mt
     ) %>%
@@ -51,8 +52,8 @@ filter_cell_and_run_reduction <- function(obj = NULL,
     keep_pcs <- length(pca_stdev)
   }
   max_dim <- max(keep_pcs)
-  message(paste0("Computing UMAP and t-SNE. Determining the number of PC to use (1:", max_dim, ") by their standard deviation."))
-  obj %<>%
+  message("Computing UMAP and t-SNE. Determining the number of PC to use (1:", max_dim, ") by their standard deviation.")
+  obj <- obj %>%
     Seurat::FindNeighbors(
       reduction = "pca",
       dims = 1:max_dim

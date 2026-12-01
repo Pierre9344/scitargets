@@ -23,3 +23,17 @@ A tile heatmap of module-eigengene \code{avg_log2FC} across the pairwise clinica
 comparisons (columns = modules, rows = comparisons; significance stars from
 \code{p_val_adj}). Positive = higher in the test group.
 }
+\examples{
+\dontshow{if (requireNamespace("hdWGCNA", quietly = TRUE)) withAutoprint(\{ # examplesIf}
+# `obj`: pbmc_small carrying a small hand-made hdWGCNA experiment
+source(system.file("examples", "hdwgcna_object.R", package = "scitargets"))
+# The columns of a wgcna_<group>_dmes target that the heatmap uses:
+dmes <- data.frame(
+  module = c("M1", "M2", "M1", "M2"),
+  comparison = rep(c("CR vs NR", "CR vs IR"), each = 2),
+  avg_log2FC = c(0.4, -0.2, 0.1, -0.6),
+  p_val_adj = c(0.001, 0.2, 0.04, 0.0001)
+)
+hdwgcna_dme_heatmap(obj, dmes)
+\dontshow{\}) # examplesIf}
+}

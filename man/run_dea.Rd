@@ -51,11 +51,14 @@ run_dea(
 
 \item{cluster}{The cluster value this comparison sits in.}
 
-\item{group1, group2}{The two groups; \code{group2 = "rest"} means one-vs-rest.}
+\item{group1, group2}{The two groups (\code{group2 = "rest"} means one-vs-rest).}
 
 \item{level}{One of "both" (default), "single_cell", "pseudobulk".}
 
 \item{run_go, run_gsea}{Whether to run the enrichment analyses (default TRUE).
+GO needs topGO attached, not only installed (\code{library(topGO)}, or \code{topGO}
+in \code{tar_option_set(packages = )}): it builds its GO term tables when
+attached.
 GSEA needs a valid signed gene ranking, so it is computed only where that
 holds (a warning is emitted, and the level's GSEA tab is omitted from the
 report, otherwise):
@@ -222,4 +225,26 @@ A \link{scitargets_dea} object.
 Builds one \link{scitargets_dea} object for a comparison (group1 vs group2, within
 \code{cluster}), running the requested differential-expression level(s) and the
 downstream GO and GSEA enrichment.
+}
+\examples{
+# Single-cell level only, without GO and GSEA, on Seurat's small PBMC
+# object: groups g1 vs g2 inside cluster 0.
+res <- run_dea(SeuratObject::pbmc_small,
+  group_by = "groups", cluster_by = "RNA_snn_res.1", cluster = "0",
+  group1 = "g1", group2 = "g2", level = "single_cell",
+  run_go = FALSE, run_gsea = FALSE, assay_sc = "RNA"
+)
+res
+head(markers_table(res))
+
+\dontrun{
+# Both levels with GO and GSEA, as in a pipeline (the pseudobulk level needs
+# at least `min_replicates` patients per group):
+res <- run_dea(seurat_obj,
+  group_by = "clinical_group", cluster_by = "clusters_0.6", cluster = "1",
+  group1 = "CR", group2 = "NR", pseudobulk_unit = "patient_id",
+  go_params = list(ontology = c("BP", "MF")),
+  gsea_params = list(collections = "Hallmark")
+)
+}
 }

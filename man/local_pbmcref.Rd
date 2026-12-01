@@ -15,3 +15,7 @@ The directory inside \code{pbmcref.SeuratData} holding the two files
 does not carry both files. Exported so a pipeline can check the reference is
 usable before spending an hour reaching the annotation step.
 }
+\examples{
+# The installed reference directory, or NULL when it is not installed:
+local_pbmcref()
+}

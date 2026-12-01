@@ -39,3 +39,16 @@ chosen power highlighted. Since 1.6.0 the \verb{wgcna_<group>_powertest} target 
 Seurat object, and \code{PlotSoftPowers()} only accepts the object, so the report
 draws the same figure from the table instead.
 }
+\examples{
+# The shape of a wgcna_<group>_powertest target:
+power_table <- data.frame(
+  Power = 1:10,
+  SFT.R.sq = c(0.10, 0.30, 0.50, 0.70, 0.82, 0.85, 0.86, 0.87, 0.88, 0.88),
+  mean.k. = 1000 / (1:10),
+  median.k. = 900 / (1:10),
+  max.k. = 2000 / (1:10)
+)
+powertest <- list(power_table = power_table, soft_power = 5, sft_rsquared = 0.8)
+p <- hdwgcna_plot_soft_powers(powertest)
+patchwork::wrap_plots(p, ncol = 2)
+}

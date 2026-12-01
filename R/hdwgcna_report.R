@@ -6,9 +6,21 @@
 # the generated chunks stay short; `hdwgcna_report_lines()` only builds text.
 
 .hdwgcna_require <- function() {
-  if (!requireNamespace("hdWGCNA", quietly = TRUE)) {
+  if (!.has_pkg("hdWGCNA")) {
     stop("Package 'hdWGCNA' is required for the hdWGCNA report helpers.", call. = FALSE)
   }
+}
+
+# Significance stars for adjusted p-values: "***" below 0.001, "**" below 0.01,
+# "*" below `one_star`, "" otherwise and for NA.
+.p_stars <- function(p, one_star = 0.05) {
+  dplyr::case_when(
+    is.na(p) ~ "",
+    p < 0.001 ~ "***",
+    p < 0.01 ~ "**",
+    p < one_star ~ "*",
+    .default = ""
+  )
 }
 
 #' Soft-power diagnostic plots from a power-test result
@@ -32,6 +44,18 @@
 #' @param point_size,text_size Size of the highlighted point and of the labels.
 #' @returns A list of four `ggplot` objects, ready for
 #'   `patchwork::wrap_plots(p, ncol = 2)`.
+#' @examples
+#' # The shape of a wgcna_<group>_powertest target:
+#' power_table <- data.frame(
+#'   Power = 1:10,
+#'   SFT.R.sq = c(0.10, 0.30, 0.50, 0.70, 0.82, 0.85, 0.86, 0.87, 0.88, 0.88),
+#'   mean.k. = 1000 / (1:10),
+#'   median.k. = 900 / (1:10),
+#'   max.k. = 2000 / (1:10)
+#' )
+#' powertest <- list(power_table = power_table, soft_power = 5, sft_rsquared = 0.8)
+#' p <- hdwgcna_plot_soft_powers(powertest)
+#' patchwork::wrap_plots(p, ncol = 2)
 #' @export
 hdwgcna_plot_soft_powers <- function(x, soft_power = NULL, sft_rsquared = NULL,
                                      point_size = 5, text_size = 3) {
@@ -95,6 +119,11 @@ hdwgcna_plot_soft_powers <- function(x, soft_power = NULL, sft_rsquared = NULL,
 #' @param obj An hdWGCNA Seurat object carrying a `ModuleTraitCorrelation` result.
 #' @param p_cutoff FDR threshold (default 0.05).
 #' @returns A character vector of module names (possibly empty).
+#' @examplesIf requireNamespace("hdWGCNA", quietly = TRUE)
+#' # `obj`: pbmc_small carrying a small hand-made hdWGCNA experiment
+#' source(system.file("examples", "hdwgcna_object.R", package = "scitargets"))
+#' hdwgcna_associated_modules(obj)
+#' hdwgcna_associated_modules(obj, p_cutoff = 0.5)
 #' @export
 hdwgcna_associated_modules <- function(obj, p_cutoff = 0.05) {
   .hdwgcna_require()
@@ -117,6 +146,11 @@ hdwgcna_associated_modules <- function(obj, p_cutoff = 0.05) {
 #'   `ModuleEigengenes`), as produced by the `wgcna_<group>` target.
 #' @param include_grey Keep the unassigned `"grey"` genes (default `TRUE`).
 #' @returns A `data.frame` with columns `module`, `color`, `gene` and `kME`.
+#' @examplesIf requireNamespace("hdWGCNA", quietly = TRUE)
+#' # `obj`: pbmc_small carrying a small hand-made hdWGCNA experiment
+#' source(system.file("examples", "hdwgcna_object.R", package = "scitargets"))
+#' head(hdwgcna_module_composition(obj))
+#' table(hdwgcna_module_composition(obj, include_grey = FALSE)$module)
 #' @export
 hdwgcna_module_composition <- function(obj, include_grey = TRUE) {
   .hdwgcna_require()
@@ -150,11 +184,14 @@ hdwgcna_module_composition <- function(obj, include_grey = TRUE) {
 #' produced by [tar_hdwgcna()] (`wgcna_module_gene_list`), where the elements are
 #' nested under each cell type, i.e. `ls[[<cell type>]][[<module>]]`.
 #'
-#' @param obj An hdWGCNA Seurat object (after `ConstructNetwork` /
-#'   `ModuleEigengenes`), as produced by the `wgcna_<group>` target.
+#' @inheritParams hdwgcna_module_composition
 #' @param include_grey Keep the unassigned `"grey"` module (default `FALSE`).
 #' @returns A named `list` of character vectors (module name -> genes). Empty
 #'   modules are dropped; module order follows the object's module levels.
+#' @examplesIf requireNamespace("hdWGCNA", quietly = TRUE)
+#' # `obj`: pbmc_small carrying a small hand-made hdWGCNA experiment
+#' source(system.file("examples", "hdwgcna_object.R", package = "scitargets"))
+#' str(hdwgcna_module_gene_list(obj))
 #' @export
 hdwgcna_module_gene_list <- function(obj, include_grey = FALSE) {
   comp <- hdwgcna_module_composition(obj, include_grey = include_grey)
@@ -198,6 +235,10 @@ hdwgcna_module_gene_list <- function(obj, include_grey = FALSE) {
 #'   columns (e.g. `is_CR1M6M`) to display labels (e.g. `CR1M/6M`).
 #' @param p_cutoff FDR threshold for the single significance star (default 0.05).
 #' @returns A `ggplot` object.
+#' @examplesIf requireNamespace("hdWGCNA", quietly = TRUE)
+#' # `obj`: pbmc_small carrying a small hand-made hdWGCNA experiment
+#' source(system.file("examples", "hdwgcna_object.R", package = "scitargets"))
+#' hdwgcna_module_trait_heatmap(obj, trait_labels = c(is_CR = "CR", is_NR = "NR"))
 #' @export
 hdwgcna_module_trait_heatmap <- function(obj, trait_labels = NULL, p_cutoff = 0.05) {
   m <- .hdwgcna_mt_long(obj, trait_labels)
@@ -210,10 +251,7 @@ hdwgcna_module_trait_heatmap <- function(obj, trait_labels = NULL, p_cutoff = 0.
     fdr = as.vector(fdr_m),
     stringsAsFactors = FALSE
   )
-  mt_df$stars <- ifelse(is.na(mt_df$fdr), "",
-    ifelse(mt_df$fdr < 0.001, "***",
-      ifelse(mt_df$fdr < 0.01, "**",
-        ifelse(mt_df$fdr < p_cutoff, "*", ""))))
+  mt_df$stars <- .p_stars(mt_df$fdr, one_star = p_cutoff)
   mt_df$label <- ifelse(is.na(mt_df$fdr), "",
     paste0(formatC(mt_df$fdr, format = "g", digits = 2),
       ifelse(mt_df$stars == "", "", paste0("\n", mt_df$stars))))
@@ -241,6 +279,10 @@ hdwgcna_module_trait_heatmap <- function(obj, trait_labels = NULL, p_cutoff = 0.
 #'
 #' @inheritParams hdwgcna_module_trait_heatmap
 #' @returns A `data.frame`.
+#' @examplesIf requireNamespace("hdWGCNA", quietly = TRUE)
+#' # `obj`: pbmc_small carrying a small hand-made hdWGCNA experiment
+#' source(system.file("examples", "hdwgcna_object.R", package = "scitargets"))
+#' hdwgcna_module_trait_table(obj, trait_labels = c(is_CR = "CR", is_NR = "NR"))
 #' @export
 hdwgcna_module_trait_table <- function(obj, trait_labels = NULL) {
   m <- .hdwgcna_mt_long(obj, trait_labels)
@@ -284,6 +326,23 @@ hdwgcna_module_trait_table <- function(obj, trait_labels = NULL) {
 #'   tooltips; otherwise a static `ggplot`.
 #' @param width_svg girafe canvas width (interactive only).
 #' @returns A `girafe` (interactive) or `ggplot` (static) object.
+#' @examples
+#' # The columns of a wgcna_<group>_enrichr target that the plot uses:
+#' enrichr_df <- data.frame(
+#'   db = "GO_Biological_Process_2023",
+#'   module = rep(c("M1", "M2"), each = 3),
+#'   Term = c(
+#'     "T cell activation", "cytokine production", "cell migration",
+#'     "mitotic cell cycle", "DNA replication", "chromosome segregation"
+#'   ),
+#'   Overlap = "5/120",
+#'   P.value = c(1e-6, 1e-4, 0.01, 1e-5, 1e-3, 0.02),
+#'   Adjusted.P.value = c(1e-5, 1e-3, 0.05, 1e-4, 0.01, 0.1),
+#'   Combined.Score = c(80, 50, 20, 70, 40, 15),
+#'   Genes = "CD3E;CD2;IL7R"
+#' )
+#' hdwgcna_enrichr_barplot(enrichr_df, "GO_Biological_Process_2023",
+#'   interactive = FALSE)
 #' @export
 hdwgcna_enrichr_barplot <- function(enrichr_df, db, modules = NULL, n_terms = 6,
                                     interactive = TRUE, width_svg = 10) {
@@ -354,6 +413,10 @@ hdwgcna_enrichr_barplot <- function(enrichr_df, db, modules = NULL, n_terms = 6,
 #' @param group_by Metadata column to group the dot plot by (e.g. the cell-type
 #'   clustering column).
 #' @returns A `ggplot` object.
+#' @examplesIf requireNamespace("hdWGCNA", quietly = TRUE)
+#' # `obj`: pbmc_small carrying a small hand-made hdWGCNA experiment
+#' source(system.file("examples", "hdwgcna_object.R", package = "scitargets"))
+#' hdwgcna_me_dotplot(obj, group_by = "RNA_snn_res.1")
 #' @export
 hdwgcna_me_dotplot <- function(obj, group_by) {
   .hdwgcna_require()
@@ -392,6 +455,13 @@ hdwgcna_me_dotplot <- function(obj, group_by) {
 #' @returns A `data.frame` with one row per cell in the object: `cell`,
 #'   `cell_type`, `condition`, then one numeric column per module (named after the
 #'   module). An empty `data.frame` if there is no non-grey module.
+#' @examplesIf requireNamespace("hdWGCNA", quietly = TRUE)
+#' # `obj`: pbmc_small carrying a small hand-made hdWGCNA experiment
+#' source(system.file("examples", "hdwgcna_object.R", package = "scitargets"))
+#' # pbmc_small has only 230 genes, hence the small nbin / ctrl.
+#' scores <- hdwgcna_module_scores(obj, trait_col = "condition",
+#'   clustering_col = "RNA_snn_res.1", nbin = 5, ctrl = 10)
+#' head(scores)
 #' @export
 hdwgcna_module_scores <- function(obj, trait_col = NULL, clustering_col = NULL,
                                   assay = "RNA", include_grey = FALSE,
@@ -459,6 +529,17 @@ hdwgcna_module_scores <- function(obj, trait_col = NULL, clustering_col = NULL,
 #'   `TRUE`). Ignored when `celltype_col` is missing or has a single value.
 #' @returns A `ggplot` object (or a `patchwork` of the annotation bar + heatmap
 #'   when `annotate_celltype = TRUE`).
+#' @examples
+#' # The shape of a wgcna_<group>_modscore target:
+#' set.seed(1)
+#' score_df <- data.frame(
+#'   cell = paste0("cell", 1:120),
+#'   cell_type = rep(c("CD4 TCM", "MAIT", "NK"), times = 40),
+#'   condition = rep(c("CR", "NR"), each = 60),
+#'   M1 = c(stats::rnorm(60, 1), stats::rnorm(60)),
+#'   M2 = stats::rnorm(120)
+#' )
+#' hdwgcna_module_score_heatmap(score_df)
 #' @export
 hdwgcna_module_score_heatmap <- function(score_df, trait_col = "condition",
                                          module_cols = NULL, scale_rows = TRUE,
@@ -580,8 +661,7 @@ hdwgcna_module_score_heatmap <- function(score_df, trait_col = "condition",
 #' `min_cells` cells are kept, so every pairwise test is computable in every
 #' facet (rare cell types are dropped).
 #'
-#' @param score_df The per-cell score table from [hdwgcna_module_scores()] (a
-#'   `wgcna_<group>_modscore` target).
+#' @inheritParams hdwgcna_module_score_heatmap
 #' @param module Name of the single module column of `score_df` to plot.
 #' @param trait_col Column of `score_df` holding the clinical group (default
 #'   `"condition"`, as set by [hdwgcna_module_scores()]).
@@ -598,6 +678,15 @@ hdwgcna_module_score_heatmap <- function(score_df, trait_col = "condition",
 #' @param scales Facet scales (default `"free_y"`, so each cell type is legible).
 #' @returns A `ggplot` object (a placeholder plot with a message if there is
 #'   nothing to show).
+#' @examples
+#' set.seed(1)
+#' score_df <- data.frame(
+#'   cell = paste0("cell", 1:120),
+#'   cell_type = rep(c("CD4 TCM", "MAIT"), times = 60),
+#'   condition = rep(c("CR", "NR"), each = 60),
+#'   M1 = c(stats::rnorm(60, 1), stats::rnorm(60))
+#' )
+#' hdwgcna_module_score_violin(score_df, module = "M1", trait_groups = c("CR", "NR"))
 #' @export
 hdwgcna_module_score_violin <- function(score_df, module,
                                         trait_col = "condition",
@@ -611,7 +700,7 @@ hdwgcna_module_score_violin <- function(score_df, module,
       ggplot2::annotate("text", x = 0, y = 0, label = msg) +
       ggplot2::theme_void()
   }
-  if (!requireNamespace("ggpubr", quietly = TRUE)) {
+  if (!.has_pkg("ggpubr")) {
     stop("Package 'ggpubr' is required for hdwgcna_module_score_violin().", call. = FALSE)
   }
   test <- match.arg(test)
@@ -656,7 +745,7 @@ hdwgcna_module_score_violin <- function(score_df, module,
   keep_names <- names(keep)[keep]
   if (length(keep_names) == 0L) {
     return(empty_plot(sprintf(
-      "Module '%s': no cell type has ≥ %d cells in every clinical group",
+      "Module '%s': no cell type has >= %d cells in every clinical group",
       module, min_cells)))
   }
   df <- df[df$cell_type %in% keep_names, , drop = FALSE]
@@ -693,6 +782,17 @@ hdwgcna_module_score_violin <- function(score_df, module,
 #' @param clip Symmetric clipping applied to `avg_log2FC` for the colour scale
 #'   (default 0.5).
 #' @returns A `ggplot` object.
+#' @examplesIf requireNamespace("hdWGCNA", quietly = TRUE)
+#' # `obj`: pbmc_small carrying a small hand-made hdWGCNA experiment
+#' source(system.file("examples", "hdwgcna_object.R", package = "scitargets"))
+#' # The columns of a wgcna_<group>_dmes target that the heatmap uses:
+#' dmes <- data.frame(
+#'   module = c("M1", "M2", "M1", "M2"),
+#'   comparison = rep(c("CR vs NR", "CR vs IR"), each = 2),
+#'   avg_log2FC = c(0.4, -0.2, 0.1, -0.6),
+#'   p_val_adj = c(0.001, 0.2, 0.04, 0.0001)
+#' )
+#' hdwgcna_dme_heatmap(obj, dmes)
 #' @export
 hdwgcna_dme_heatmap <- function(obj, dmes, clip = 0.5) {
   .hdwgcna_require()
@@ -701,13 +801,7 @@ hdwgcna_dme_heatmap <- function(obj, dmes, clip = 0.5) {
   plot_df <- dmes
   plot_df$module <- factor(as.character(plot_df$module), levels = mods)
   plot_df$avg_log2FC <- pmax(pmin(plot_df$avg_log2FC, clip), -clip)
-  ss <- function(p) {
-    ifelse(is.na(p), "",
-      ifelse(p < 0.001, "***",
-        ifelse(p < 0.01, "**",
-          ifelse(p < 0.05, "*", ""))))
-  }
-  plot_df$Significance <- ss(plot_df$p_val_adj)
+  plot_df$Significance <- .p_stars(plot_df$p_val_adj)
   plot_df$textcolor <- ifelse(plot_df$avg_log2FC > 0.2, "black", "white")
   ggplot2::ggplot(plot_df, ggplot2::aes(y = comparison, x = module, fill = avg_log2FC)) +
     ggplot2::geom_tile() +
@@ -756,6 +850,20 @@ hdwgcna_dme_heatmap <- function(obj, dmes, clip = 0.5) {
 #'   not silent: the generated chunks fail on a missing target rather than
 #'   reporting another grouping's network.
 #' @returns A character vector of Quarto/knitr lines.
+#' @examples
+#' lines <- hdwgcna_report_lines("MAIT", enrichr_dbs = character())
+#' cat(head(lines, 12), sep = "\n")
+#'
+#' # With a clinical trait, the module-trait and DME sections are added; the
+#' # target names follow tar_hdwgcna(name_suffix = "_0.6").
+#' lines <- hdwgcna_report_lines("MAIT",
+#'   trait_col = "clinical_group", trait_groups = c("CR", "NR"),
+#'   name_suffix = "_0.6"
+#' )
+#' grep("tar_read", lines, value = TRUE)
+#'
+#' # In a Quarto page:
+#' # cat(knitr::knit_child(text = lines, quiet = TRUE), sep = "\n")
 #' @export
 hdwgcna_report_lines <- function(group,
                                  clustering_col = "predicted.celltype.l2",
@@ -769,9 +877,10 @@ hdwgcna_report_lines <- function(group,
                                  ),
                                  interactive_enrichr = TRUE,
                                  name_suffix = "") {
-  stopifnot(is.character(group), length(group) == 1L, nzchar(group))
-  stopifnot(is.character(name_suffix), length(name_suffix) == 1L,
-            !is.na(name_suffix))
+  stopifnot(
+    is.character(group), length(group) == 1L, nzchar(group),
+    is.character(name_suffix), length(name_suffix) == 1L, !is.na(name_suffix)
+  )
   sfx <- .hdwgcna_suffix(group)
   # tar_hdwgcna() appends name_suffix to the END of each generated name
   # (wgcna_1_powertest_0.6), so it goes last here too rather than after "wgcna_".
@@ -789,7 +898,7 @@ hdwgcna_report_lines <- function(group,
 
   tl_expr <- if (has_trait) {
     tl <- stats::setNames(trait_groups, paste0("is_", gsub("[^A-Za-z0-9]+", "", trait_groups)))
-    paste(deparse(tl), collapse = " ")
+    deparse1(tl)
   } else {
     "NULL"
   }
@@ -907,7 +1016,7 @@ hdwgcna_report_lines <- function(group,
       list(mods = .mods, figh = max(4, 2.6 * ceiling(max(.n_kept, 1) / 2)))
     }, error = function(e) list(mods = character(0), figh = 8))
     if (length(ms_info$mods) > 0L) {
-      tg_expr <- paste(deparse(trait_groups), collapse = " ")
+      tg_expr <- deparse1(trait_groups)
       lines <- c(lines, "::: {.panel-tabset}", "")
       for (m in ms_info$mods) {
         lines <- c(lines,
@@ -959,7 +1068,7 @@ hdwgcna_report_lines <- function(group,
         "`r length(go_modules)` module(s) selected by the pipeline ",
         "(set via `enrichr_modules` in the `tar_hdwgcna()` call): ",
         "`r if (length(go_modules)) paste(go_modules, collapse = \", \") else \"none\"`. ",
-        "Every module present in the enrichment table is shown below — there is ",
+        "Every module present in the enrichment table is shown below, with ",
         "no further display filter. Bar length = `-log10(adjusted p-value)`; the ",
         "dashed red line marks the FDR = 0.05 cutoff. Hover a bar for the term, ",
         "overlap, p-values, combined score and genes."
@@ -967,7 +1076,7 @@ hdwgcna_report_lines <- function(group,
       "::: {.panel-tabset}", "")
     for (db in enrichr_dbs) {
       shortid <- if (db %in% names(db_short)) db_short[[db]] else gsub("[^a-z0-9]+", "", tolower(db))
-      pretty <- gsub("_", " ", db)
+      pretty <- gsub("_", " ", db, fixed = TRUE)
       lines <- c(lines,
         sprintf("%s %s", h3, pretty), "",
         "```{r}",
@@ -1020,7 +1129,7 @@ hdwgcna_report_lines <- function(group,
       cmp <- paste(g1, "vs", g2)
       lines <- c(lines,
         sprintf("%s %s", h3, cmp), "",
-        sprintf("Test group: **%s** &nbsp;•&nbsp; reference / control: **%s**.", g1, g2), "",
+        sprintf("Test group: **%s** &nbsp;&bull;&nbsp; reference / control: **%s**.", g1, g2), "",
         "```{r}",
         sprintf("#| label: fig-dmevolc-%d-%s", i, sfx),
         "#| fig-width: 6",

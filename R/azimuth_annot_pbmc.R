@@ -41,7 +41,11 @@
 #'
 #' @examples
 #' \dontrun{
-#' azimuth_annot_pbmc(SeuratObj, "clusters_name_in_metadata")
+#' # Needs the pbmcref reference (pbmcref.SeuratData) and, without network
+#' # access, a local copy of Azimuth's homolog table.
+#' options(scitargets.azimuth_homologs = "~/references/homologs.rds")
+#' annotated <- azimuth_annot_pbmc(seurat_obj)
+#' table(annotated$predicted.celltype.l2)
 #' }
 azimuth_annot_pbmc <- function(obj, cluster_to_use = "clusters_0.5",
                                reference = NULL, homolog_table = NULL) {
@@ -77,6 +81,15 @@ azimuth_annot_pbmc <- function(obj, cluster_to_use = "clusters_0.5",
 #' the table as usual.
 #'
 #' @returns A file path, or `NULL`.
+#' @examples
+#' # NULL unless a local copy is configured:
+#' local_homolog_table()
+#'
+#' homologs <- tempfile(fileext = ".rds")
+#' saveRDS(data.frame(), homologs)
+#' old <- options(scitargets.azimuth_homologs = homologs)
+#' local_homolog_table() == homologs
+#' options(old)
 #' @export
 local_homolog_table <- function() {
   path <- getOption("scitargets.azimuth_homologs", default = NULL)
@@ -99,6 +112,7 @@ local_homolog_table <- function() {
 #' @param expr Expression to evaluate.
 #' @returns The value of `expr`.
 #' @keywords internal
+#' @noRd
 with_local_homologs <- function(path, expr) {
   if (is.null(path)) {
     return(expr)
@@ -129,16 +143,25 @@ with_local_homologs <- function(path, expr) {
 #' usable before spending an hour reaching the annotation step.
 #'
 #' @returns A directory path, or `NULL`.
+#' @examples
+#' # The installed reference directory, or NULL when it is not installed:
+#' local_pbmcref()
 #' @export
 local_pbmcref <- function() {
-  if (!requireNamespace("pbmcref.SeuratData", quietly = TRUE)) {
+  if (!.has_pkg("pbmcref.SeuratData")) {
     return(NULL)
   }
-  dir <- system.file("azimuth", package = "pbmcref.SeuratData")
+  dir <- .pbmcref_dir()
   # Both files, not just the directory: LoadReference() checks for exactly these
   # and a partial install would fail later with a less obvious message.
   if (!nzchar(dir) || !all(file.exists(file.path(dir, c("ref.Rds", "idx.annoy"))))) {
     return(NULL)
   }
   dir
+}
+
+# The reference directory inside the installed pbmcref.SeuratData ("" when it
+# has none). A function of its own so the tests can stand in a partial install.
+.pbmcref_dir <- function() {
+  system.file("azimuth", package = "pbmcref.SeuratData")
 }

@@ -24,3 +24,10 @@ This is the per-cell-group building block of the nested module gene list
 produced by \code{\link[=tar_hdwgcna]{tar_hdwgcna()}} (\code{wgcna_module_gene_list}), where the elements are
 nested under each cell type, i.e. \verb{ls[[<cell type>]][[<module>]]}.
 }
+\examples{
+\dontshow{if (requireNamespace("hdWGCNA", quietly = TRUE)) withAutoprint(\{ # examplesIf}
+# `obj`: pbmc_small carrying a small hand-made hdWGCNA experiment
+source(system.file("examples", "hdwgcna_object.R", package = "scitargets"))
+str(hdwgcna_module_gene_list(obj))
+\dontshow{\}) # examplesIf}
+}

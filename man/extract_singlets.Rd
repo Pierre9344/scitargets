@@ -13,9 +13,9 @@ extract_singlets(
 )
 }
 \arguments{
-\item{obj}{obj a Seurat object.}
+\item{obj}{A Seurat object.}
 
-\item{dims_to_use}{Number of principal components to use when computing the UMAP and t-SNE. Default to 1:15. If a NULL or non-integer value is set, the number will be determined by the stdev of the PC.}
+\item{dims_to_use}{Principal components used for the UMAP and the neighbour graph. Default to \code{1:15}. \code{NULL} (or any non-numeric value) picks them from the PCA instead: the components whose standard deviation is above the median of all components' standard deviations.}
 
 \item{feat_to_remove}{Names of features (genes) to remove. Can be used to remove genes located on gonosomes.}
 
@@ -31,6 +31,10 @@ Filter the Seurat object to keep only the singlets identified using the HTO and 
 }
 \examples{
 \dontrun{
-extract_singletss(obj = Seurat_obj)
+# `non_negative` is the output of extract_non_negative_cells()
+singlets <- extract_singlets(non_negative, clusters_resolutions = c(0.3, 0.6))
+# Drop the Y-chromosome genes, and pick the PCs from the PCA:
+singlets <- extract_singlets(non_negative, dims_to_use = NULL,
+                             feat_to_remove = c("SRY", "UTY", "ZFY"))
 }
 }

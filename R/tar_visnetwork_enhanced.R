@@ -21,8 +21,18 @@ utils::globalVariables(c(
 #' @export
 #'
 #' @examples
-#' \dontrun{
-#' tar_visnetwork_enhanced()
+#' \donttest{
+#' # In a throw-away targets project:
+#' targets::tar_dir({
+#'   targets::tar_script({
+#'     double_it <- function(x) 2 * x
+#'     list(
+#'       targets::tar_target(input, 1:3),
+#'       targets::tar_target(doubled, double_it(input))
+#'     )
+#'   }, ask = FALSE)
+#'   tar_visnetwork_enhanced()
+#' })
 #' }
 tar_visnetwork_enhanced <- function(
   keep_report = TRUE,
@@ -48,7 +58,7 @@ tar_visnetwork_enhanced <- function(
   nodes$label <- nodes$name
 
   # tooltip_column <- if ("command" %in% colnames(nodes)) "command" else "type"
-  nodes %<>%
+  nodes <- nodes %>%
     dplyr::mutate(title = base::ifelse(base::is.na(description), type, base::paste0(type, ": ", description)))
 
   # Identify dependent nodes
@@ -77,13 +87,12 @@ tar_visnetwork_enhanced <- function(
     to_keep <- paste(stats::na.omit(dataset), collapse = "|")
     nodes_v2 <- nodes$name[stringr::str_detect(nodes$name, paste(c("cellranger_output_", "seurat_obj_", "parameters_", "markers_"), collapse = "|"))]
     nodes_v2 <- nodes_v2[stringr::str_detect(nodes_v2, to_keep, negate = TRUE)]
-    nodes %<>%
-      dplyr::filter(!name %in% nodes_v2)
+    nodes <- dplyr::filter(nodes, !name %in% nodes_v2)
   }
 
   # Filter edges to only include connections among relevant nodes
   edges <- network$edges %>%
-    dplyr::filter(from %in% nodes$name & to %in% nodes$name)
+    dplyr::filter(from %in% nodes$name, to %in% nodes$name)
 
   # Redirect logic: stem → function if a stem depends on both stem & function
   if (redirect_stem_to_function) {
@@ -96,7 +105,7 @@ tar_visnetwork_enhanced <- function(
         function_parent = dplyr::first(from[from %in% nodes$name[nodes$type == "function"]]),
         .groups = "drop"
       ) %>%
-      dplyr::filter(has_function & has_stem) %>%
+      dplyr::filter(has_function, has_stem) %>%
       dplyr::select(to, function_parent)
 
     edges <- edges %>%

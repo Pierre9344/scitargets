@@ -7,7 +7,7 @@
 demultiplex_cell(obj = NULL, default_seed = 1234)
 }
 \arguments{
-\item{obj}{A Seurat object with the cells HTO informations}
+\item{obj}{A Seurat object with an \code{HTO} assay holding the hashtag counts.}
 
 \item{default_seed}{Default seed used for reduction methods that need it. Not used if the function run inside a targets pipeline as in this case the steps seed (defined based on its name and the pipeline global seed) is used.}
 }
@@ -19,6 +19,9 @@ Demultiplex the cells using the experiment's HTO (cell-hashing) assay.
 }
 \examples{
 \dontrun{
-demultiplex_cell(path = ".", id = "my_project_id")
+raw <- load_seurat_data_10X(path = "data/cellranger_output/run_1/", id = "my_project")
+filtered <- filter_cell_and_run_reduction(raw)
+demux <- demultiplex_cell(filtered)
+table(demux$HTO_classification.global)
 }
 }

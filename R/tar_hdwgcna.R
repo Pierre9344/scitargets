@@ -49,6 +49,13 @@ utils::globalVariables(c(
 #' @param path Path to the candidate file.
 #' @param wgcna_name Name of the hdWGCNA experiment to look for.
 #' @returns `TRUE` or `FALSE`.
+#' @examples
+#' # No file yet: the pipeline builds it.
+#' hdwgcna_prep_is_valid(tempfile(fileext = ".qs2"))
+#'
+#' # A Seurat object that never went through SetupForWGCNA():
+#' path <- save_seurat(SeuratObject::pbmc_small, tempfile(fileext = ".rds"))
+#' hdwgcna_prep_is_valid(path)
 #' @export
 hdwgcna_prep_is_valid <- function(path, wgcna_name = "hdwgcna") {
   if (!is.character(path) || length(path) != 1L || is.na(path) || !nzchar(path)) {
@@ -274,6 +281,12 @@ hdwgcna_prep_is_valid <- function(path, wgcna_name = "hdwgcna") {
 #'   `wgcna_<group>_modgenes` targets (always created). The aggregate has a fixed
 #'   name, so when several `tar_hdwgcna()` calls are spliced into one pipeline set
 #'   `module_gene_list = FALSE` on all but one to avoid a duplicate-target error.
+#' @param name_suffix String appended to every generated target name
+#'   (`wgcna_prep<suffix>`, `wgcna_<group>_powertest<suffix>`, ...). Empty by
+#'   default, which gives the unsuffixed names. Set automatically, from
+#'   `clustering_col` or its names, when `tar_hdwgcna()` runs several groupings
+#'   in one call; passing it together with several `clustering_col` values is an
+#'   error. Use the same value in [hdwgcna_report_lines()] to read the targets.
 #'
 #' @section Caching the prepared object:
 #'
@@ -403,7 +416,29 @@ hdwgcna_prep_is_valid <- function(path, wgcna_name = "hdwgcna") {
 #' @export
 #'
 #' @examples
+#' # Defining the steps runs nothing; it lists the targets the pipeline gets.
+#' steps <- tar_hdwgcna(
+#'   group = c("MAIT", "CD8 TEM"),
+#'   input_obj = "seurat_merged_filtered",
+#'   clustering_col = "predicted.celltype.l2",
+#'   patient_col = "patient_id",
+#'   trait_col = "clinical_group",
+#'   trait_groups = c("CR", "NR")
+#' )
+#' vapply(steps, function(t) t$settings$name, character(1))
+#'
+#' # Two clustering resolutions in one call: every name gets a suffix.
+#' steps <- tar_hdwgcna(
+#'   group = list("1", c("1", "2")),
+#'   input_obj = "seurat_merged_filtered",
+#'   clustering_col = c(`0.3` = "clusters_0.3", `0.6` = "clusters_0.6"),
+#'   patient_col = "patient_id",
+#'   run_enrichr = FALSE
+#' )
+#' vapply(steps, function(t) t$settings$name, character(1))
+#'
 #' \dontrun{
+#' # In _targets.R:
 #' list(
 #'   scitargets::tar_hdwgcna(
 #'     group = "MAIT",
@@ -473,7 +508,7 @@ tar_hdwgcna <- function(
     # Names when supplied, otherwise the column itself, so an unnamed
     # c("clusters_0.3", "clusters_0.6") still yields readable, distinct names.
     keys <- base::names(clustering_col)
-    if (base::is.null(keys) || base::any(!nzchar(keys))) keys <- clustering_col
+    if (base::is.null(keys) || !base::all(nzchar(keys))) keys <- clustering_col
     # Dots are legal in target names and the surrounding pipeline already uses
     # them for resolutions (clusters_0.6, cluster_percent_0.6), so keep them
     # rather than running the group sanitiser, which would give wgcna_prep_0_3.
@@ -481,7 +516,7 @@ tar_hdwgcna <- function(
     suffixes <- base::paste0("_", base::gsub("^[._]+|[._]+$", "", suffixes))
     if (base::anyDuplicated(suffixes)) {
       stop("`clustering_col` must give distinct target-name suffixes; got: ",
-        base::paste(suffixes, collapse = ", "))
+        base::toString(suffixes))
     }
     # One clustering has different labels from another, so `group` must say
     # which labels belong to which column.
@@ -649,8 +684,10 @@ tar_hdwgcna <- function(
   prep_name <- base::paste0("wgcna_prep", name_suffix)
 
   # The preparation itself, identical in both modes. Kept as one expression so
-  # the in-store and the on-disk variants cannot drift apart.
-  prep_body <- bquote({
+  # the in-store and the on-disk variants cannot drift apart. Built only when
+  # this call creates the prep: without it `input_obj` may be NULL, and
+  # as.name(NULL) fails.
+  prep_body <- if (isTRUE(create_prep)) bquote({
     WGCNA::enableWGCNAThreads(nThreads = .(n_threads))
     # as_seurat(): the upstream target may hold the object itself OR a path to
     # it, as a `format = "file"` target does. See ?as_seurat.
@@ -670,18 +707,22 @@ tar_hdwgcna <- function(
     obj
   }, where = environment())
 
+  # Packages targets attaches before running each hdWGCNA command (the `packages`
+  # argument of tar_target_raw()), on top of the pipeline's own. The commands
+  # used to call library() themselves, which R CMD check rejects in package
+  # code. Attaching is kept rather than replaced by requireNamespace(): hdWGCNA
+  # lists Seurat in Depends, and its functions are written for a session where
+  # it, WGCNA and Seurat are attached.
+  wgcna_packages <- base::union(targets::tar_option_get("packages"), c("WGCNA", "hdWGCNA"))
+
   prep <- if (isTRUE(create_prep)) list(targets::tar_target_raw(
     name = prep_name,
     command = if (base::is.null(prep_path)) {
       bquote({
-        library(WGCNA)
-        library(hdWGCNA)
         .(prep_body)
       }, where = environment())
     } else {
       bquote({
-        library(WGCNA)
-        library(hdWGCNA)
         .prep_path <- .(prep_path)
         # A usable file WINS over rebuilding, which is the whole point: the
         # preparation holds the full Seurat object plus a dense scale.data and
@@ -708,6 +749,7 @@ tar_hdwgcna <- function(
     } else {
       "file"
     },
+    packages = wgcna_packages,
     deployment = "main",
     description = if (base::is.null(prep_path)) {
       "hdWGCNA: shared metacell preparation (RNA: join layers, normalize, scale, SetupForWGCNA, metacells)"
@@ -731,8 +773,6 @@ tar_hdwgcna <- function(
     powertest <- targets::tar_target_raw(
       name = pt_name,
       command = bquote({
-        library(WGCNA)
-        library(hdWGCNA)
         # Runs on main (deployment = "main"): SetDatExpr loads the whole shared
         # Seurat object (wgcna_prep), so dispatching several groups to crew workers
         # at once would hold multiple full copies in memory. On main the groups run
@@ -768,6 +808,7 @@ tar_hdwgcna <- function(
           group = .(g)
         )
       }, where = environment()),
+      packages = wgcna_packages,
       deployment = "main",
       description = base::paste0("hdWGCNA ", g, ": set datExpr + test soft powers; returns the scale-free fit table and the chosen power, not the Seurat object")
     )
@@ -784,8 +825,6 @@ tar_hdwgcna <- function(
     network <- targets::tar_target_raw(
       name = net_name,
       command = bquote({
-        library(WGCNA)
-        library(hdWGCNA)
         WGCNA::enableWGCNAThreads(nThreads = .(n_threads))
         # datExpr is rebuilt here rather than inherited from the power-test
         # target, which now returns only its fit table. SetDatExpr is a subset
@@ -839,6 +878,7 @@ tar_hdwgcna <- function(
         }
         obj
       }, where = environment()),
+      packages = wgcna_packages,
       deployment = "main",
       description = base::paste0("hdWGCNA ", g, ": network, module eigengenes, connectivity, module-trait correlation")
     )
@@ -849,8 +889,6 @@ tar_hdwgcna <- function(
       dmes <- targets::tar_target_raw(
         name = dme_name,
         command = bquote({
-          library(WGCNA)
-          library(hdWGCNA)
           obj <- .(as.name(net_name))
           md <- obj@meta.data
           cells <- md[[.(clustering_col)]] == .(g) & !is.na(md[[.(trait_col)]])
@@ -879,6 +917,7 @@ tar_hdwgcna <- function(
           })
           do.call(rbind, Filter(Negate(is.null), dme_list))
         }, where = environment()),
+        packages = wgcna_packages,
         deployment = deployment,
         resources = movable_resources,
         description = base::paste0("hdWGCNA ", g, ": differential module eigengenes (FindDMEs) for all pairwise trait comparisons")
@@ -890,8 +929,6 @@ tar_hdwgcna <- function(
       enrichr <- targets::tar_target_raw(
         name = enr_name,
         command = bquote({
-          library(WGCNA)
-          library(hdWGCNA)
           obj <- .(as.name(net_name))
           # Optionally restrict the GO/Enrichr analysis to a subset of modules
           # (`enrichr_modules`): the modules correlated with a clinical group
@@ -931,9 +968,7 @@ tar_hdwgcna <- function(
           # Run each Enrichr database separately and stack the per-database tables
           # (GetEnrichrTable tags each row with its `db`). A failed database (e.g.
           # the Enrichr API being unreachable) is dropped with a warning.
-          if (!run_dbs) {
-            base::data.frame()
-          } else {
+          if (run_dbs) {
             do.call(rbind, Filter(Negate(is.null), lapply(.(enrichr_dbs), function(db) {
               tryCatch({
                 o <- hdWGCNA::RunEnrichr(obj, dbs = db, max_genes = .(enrichr_max_genes))
@@ -943,11 +978,14 @@ tar_hdwgcna <- function(
                 NULL
               })
             })))
+          } else {
+            base::data.frame()
           }
         }, where = environment()),
+        packages = wgcna_packages,
         deployment = "main",
         description = base::paste0("hdWGCNA ", g, ": Enrichr enrichment (", enrichr_modules,
-          " modules), one call per database (", base::paste(enrichr_dbs, collapse = ", "), ")")
+          " modules), one call per database (", base::toString(enrichr_dbs), ")")
       )
       out <- c(out, list(enrichr))
     }
@@ -959,10 +997,9 @@ tar_hdwgcna <- function(
       modcomp <- targets::tar_target_raw(
         name = base::paste0("wgcna_", suffix, "_modcomp", name_suffix),
         command = bquote({
-          library(WGCNA)
-          library(hdWGCNA)
           scitargets::hdwgcna_module_composition(.(as.name(net_name)))
         }, where = environment()),
+        packages = wgcna_packages,
         deployment = "main",
         description = base::paste0("hdWGCNA ", g, ": long-format module composition (GetModules)")
       )
@@ -974,9 +1011,9 @@ tar_hdwgcna <- function(
     modgenes <- targets::tar_target_raw(
       name = base::paste0("wgcna_", suffix, "_modgenes", name_suffix),
       command = bquote({
-        library(hdWGCNA)
         scitargets::hdwgcna_module_gene_list(.(as.name(net_name)))
       }, where = environment()),
+      packages = wgcna_packages,
       deployment = "main",
       description = base::paste0("hdWGCNA ", g, ": module -> gene-vector list")
     )
@@ -989,8 +1026,6 @@ tar_hdwgcna <- function(
     modscore <- targets::tar_target_raw(
       name = base::paste0("wgcna_", suffix, "_modscore", name_suffix),
       command = bquote({
-        library(Seurat)
-        library(hdWGCNA)
         scitargets::hdwgcna_module_scores(
           .(as.name(net_name)),
           trait_col = .(trait_col),
@@ -998,6 +1033,8 @@ tar_hdwgcna <- function(
           assay = .(assay)
         )
       }, where = environment()),
+      # hdWGCNA brings Seurat with it (Seurat is in its Depends).
+      packages = wgcna_packages,
       deployment = "main",
       description = base::paste0("hdWGCNA ", g, ": per-cell module scores across all cells (Seurat::AddModuleScore)")
     )

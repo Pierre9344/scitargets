@@ -13,3 +13,10 @@ A character vector of lower-case extensions, without the dot.
 Exposed so a factory can reject a badly named path when the pipeline is
 DEFINED rather than after the work that was supposed to fill it.
 }
+\examples{
+seurat_file_formats()
+
+# Checking a path's extension before any work is done:
+path <- "out/seurat/merged.qs2"
+tolower(sub(".*\\\\.", "", basename(path))) \%in\% seurat_file_formats()
+}

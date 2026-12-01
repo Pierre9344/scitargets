@@ -2,8 +2,10 @@
 
 export("%<>%")
 export("%>%")
+export(add_cluster_outlines)
 export(as_seurat)
 export(azimuth_annot_pbmc)
+export(cluster_dimplot)
 export(composition_boxplot)
 export(composition_lines)
 export(composition_plot)

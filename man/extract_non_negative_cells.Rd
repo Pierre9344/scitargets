@@ -11,7 +11,7 @@ extract_non_negative_cells(
 )
 }
 \arguments{
-\item{obj}{a Seurat object.}
+\item{obj}{A Seurat object.}
 
 \item{hto_ident}{The name of the column in obj metadata that contains the HTO demultiplexing results. Default to \code{HTO_classification.global}.}
 
@@ -25,6 +25,7 @@ Filter the Seurat object to keep only the singlets and the doublets. Recompute U
 }
 \examples{
 \dontrun{
-extract_non_negative_cells(obj = Seurat_obj)
+# `demux` is the output of demultiplex_cell()
+non_negative <- extract_non_negative_cells(demux)
 }
 }

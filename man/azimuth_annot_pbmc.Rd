@@ -59,6 +59,10 @@ homolog download.
 }
 \examples{
 \dontrun{
-azimuth_annot_pbmc(SeuratObj, "clusters_name_in_metadata")
+# Needs the pbmcref reference (pbmcref.SeuratData) and, without network
+# access, a local copy of Azimuth's homolog table.
+options(scitargets.azimuth_homologs = "~/references/homologs.rds")
+annotated <- azimuth_annot_pbmc(seurat_obj)
+table(annotated$predicted.celltype.l2)
 }
 }

@@ -35,3 +35,8 @@ object, and unlike \code{.RData} it stores a value rather than a variable name.
 
 The parent directory is created when missing, so a caller does not have to.
 }
+\examples{
+out_dir <- file.path(tempdir(), "seurat")
+path <- save_seurat(SeuratObject::pbmc_small, file.path(out_dir, "pbmc.rds"))
+file.exists(path)
+}

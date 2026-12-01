@@ -25,9 +25,11 @@ functions (state default has none; group/patient default to
 
 \item{interactive}{Render the plots interactively (ggiraph) or static.}
 
-\item{heading_level, heading}{Section heading level / text (for the TOC).}
+\item{heading_level}{Markdown heading level for the section title (default 2).}
 
-\item{fig_id}{Unique id for the chunk labels.}
+\item{heading}{Section heading text.}
+
+\item{fig_id}{A unique id used to build the figure chunk labels.}
 }
 \value{
 A character vector of Quarto/knitr lines.
@@ -37,4 +39,9 @@ Quarto/knitr lines for the patient cell-state composition barplot +
 proportion boxplot, shown ONCE (e.g. before the per-comparison sections). The
 generated chunks call \code{\link[=composition_plot]{composition_plot()}} / \code{\link[=composition_boxplot]{composition_boxplot()}} on a
 metadata object bound in the knit environment under \code{meta_name}.
+}
+\examples{
+lines <- composition_lines("meta", state_col = "cluster",
+  group_col = "clinical_group")
+cat(lines, sep = "\n")
 }

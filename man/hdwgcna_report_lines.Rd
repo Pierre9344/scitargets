@@ -60,3 +60,18 @@ via \code{targets::tar_read()}, so nothing needs to be pre-bound in the knit
 environment; the cell-type clustering column / trait must match the
 \code{\link[=tar_hdwgcna]{tar_hdwgcna()}} call that produced the targets.
 }
+\examples{
+lines <- hdwgcna_report_lines("MAIT", enrichr_dbs = character())
+cat(head(lines, 12), sep = "\n")
+
+# With a clinical trait, the module-trait and DME sections are added; the
+# target names follow tar_hdwgcna(name_suffix = "_0.6").
+lines <- hdwgcna_report_lines("MAIT",
+  trait_col = "clinical_group", trait_groups = c("CR", "NR"),
+  name_suffix = "_0.6"
+)
+grep("tar_read", lines, value = TRUE)
+
+# In a Quarto page:
+# cat(knitr::knit_child(text = lines, quiet = TRUE), sep = "\n")
+}

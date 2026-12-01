@@ -17,8 +17,9 @@ composition_boxplot(
 \arguments{
 \item{meta}{A metadata data.frame (e.g. \code{seurat_obj@meta.data}).}
 
-\item{state_col}{Metadata column holding the cell-state / cluster annotation.
-Cells with \code{NA} here are dropped.}
+\item{state_col}{Metadata column holding the cell-state / cluster annotation
+(e.g. "clusters_0.3" or "clinical_azimuth_l2"). Cells with \code{NA} here are
+dropped.}
 
 \item{group_col}{Clinical-group column (default "cohort_clinic_preterrah").}
 
@@ -36,4 +37,16 @@ A ggplot (static) or girafe (interactive) object.
 Per-state boxplot of the patient-level cell-state proportions across clinical
 groups, with jittered per-patient points. Computed from a metadata data.frame
 (whole dataset).
+}
+\examples{
+# Cell metadata for six patients in two clinical groups, standing in for
+# seurat_obj@meta.data: one row per cell, with the patient, its clinical group
+# and the cluster the cell was assigned to.
+set.seed(1)
+meta <- data.frame(
+  patient_id = rep(sprintf("P\%02d", 1:6), each = 50),
+  clinical_group = rep(c("CR", "NR"), each = 150),
+  cluster = sample(c("1", "2", "3"), 300, replace = TRUE, prob = c(5, 3, 2))
+)
+composition_boxplot(meta, state_col = "cluster", group_col = "clinical_group")
 }

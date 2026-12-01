@@ -22,3 +22,8 @@ Plots a \code{\link[Seurat:DoHeatmap]{Seurat::DoHeatmap()}} of the given genes a
 object (cell-level expression). Genes not present in the object are dropped;
 the requested genes are scaled on the fly.
 }
+\examples{
+top_de_heatmap(SeuratObject::pbmc_small,
+  features = c("CD3E", "MS4A1", "CD79A", "GNLY", "NKG7"),
+  group_by = "RNA_snn_res.1")
+}

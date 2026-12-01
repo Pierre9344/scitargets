@@ -2,16 +2,16 @@
 #'
 #' Filter the Seurat object to keep only the singlets and the doublets. Recompute UMAP and t-SNE before returning the object.
 #'
-#' @param obj a Seurat object.
+#' @inheritParams filter_cell_and_run_reduction
 #' @param hto_ident The name of the column in obj metadata that contains the HTO demultiplexing results. Default to `HTO_classification.global`.
-#' @param default_seed Default seed used for reduction methods that need it. Not used if the function run inside a targets pipeline as in this case the steps seed (defined based on its name and the pipeline global seed) is used.
 #'
 #' @returns A seurat object filtered to contains only singlets and doublets
 #' @export
 #'
 #' @examples
 #' \dontrun{
-#' extract_non_negative_cells(obj = Seurat_obj)
+#' # `demux` is the output of demultiplex_cell()
+#' non_negative <- extract_non_negative_cells(demux)
 #' }
 extract_non_negative_cells <- function(obj = NULL,
                                        hto_ident = "HTO_classification.global",
@@ -25,7 +25,7 @@ extract_non_negative_cells <- function(obj = NULL,
   local_seed <- base::ifelse(targets::tar_active(), targets::tar_seed_get(), default_seed)
   SeuratObject::DefaultAssay(obj) <- "RNA"
   SeuratObject::Idents(obj) <- hto_ident
-  obj %<>%
+  obj <- obj %>%
     base::subset(idents = "Negative", invert = TRUE) %>%
     Seurat::NormalizeData() %>%
     Seurat::FindVariableFeatures(selection.method = "mean.var.plot") %>%
@@ -40,8 +40,8 @@ extract_non_negative_cells <- function(obj = NULL,
     keep_pcs <- length(pca_stdev)
   }
   max_dim <- max(keep_pcs)
-  message(paste0("Computing UMAP and t-SNE on non-negative cells (singlets and doublets). Determining the number of PC to use (1:", max_dim, ") by their standard deviation."))
-  obj %<>%
+  message("Computing UMAP and t-SNE on non-negative cells (singlets and doublets). Determining the number of PC to use (1:", max_dim, ") by their standard deviation.")
+  obj <- obj %>%
     Seurat::FindNeighbors(
       reduction = "pca",
       dims = 1:max_dim

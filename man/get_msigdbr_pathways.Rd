@@ -21,3 +21,14 @@ A named list (collection-label -> named list of gene-symbol vectors).
 \description{
 Fetch MSigDB gene-set collections for GSEA
 }
+\examples{
+\donttest{
+# Queries msigdbr, which can take a few seconds per collection.
+pathways <- get_msigdbr_pathways("Hallmark")
+length(pathways$Hallmark)
+head(pathways$Hallmark[[1]])
+
+# Build the list once and pass it to run_dea() to skip the query:
+# run_dea(..., gsea_params = list(pathways = pathways))
+}
+}

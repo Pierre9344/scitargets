@@ -40,6 +40,13 @@
   if (is.null(x)) y else x
 }
 
+# Is an optional (Suggests) package installed? requireNamespace() behind a
+# package-level function, so the tests can simulate a missing package with
+# testthat::local_mocked_bindings(), which cannot mock a base function.
+.has_pkg <- function(pkg) {
+  requireNamespace(pkg, quietly = TRUE)
+}
+
 .go_ontologies <- c("BP", "CC", "MF")
 
 # Map a species ("human" / "mouse") to its annotation DB + msigdbr species name.
@@ -76,7 +83,7 @@
   if (length(invalid) > 0L) {
     stop(
       "go_params$ontology must be one or more of 'BP', 'CC', 'MF'. Invalid: ",
-      paste(invalid, collapse = ", "),
+      toString(invalid),
       call. = FALSE
     )
   }
@@ -121,7 +128,7 @@
   if (length(missing) > 0L) {
     stop(
       "The marker table is missing required column(s): ",
-      paste(missing, collapse = ", "),
+      toString(missing),
       call. = FALSE
     )
   }
@@ -149,7 +156,7 @@
   if (!level %in% lv) {
     stop(
       "Level '", level, "' is not available for this comparison. Available: ",
-      paste(lv, collapse = ", "),
+      toString(lv),
       call. = FALSE
     )
   }
@@ -169,7 +176,7 @@
   if (!ontology %in% onto) {
     stop(
       "Ontology '", ontology, "' was not computed for this comparison. Available: ",
-      paste(onto, collapse = ", "),
+      toString(onto),
       call. = FALSE
     )
   }
@@ -236,10 +243,6 @@
   gop <- as.data.frame(res_table)
   gop$Significant <- suppressWarnings(as.numeric(gop$Significant))
   gop$adjpval <- suppressWarnings(as.numeric(gop$adjpval))
-
-  if (nrow(gop) == 0L) {
-    return(data.frame())
-  }
 
   if (max(gop$Significant, na.rm = TRUE) >= min_signif_genes) {
     gop <- gop[gop$Significant >= min_signif_genes, , drop = FALSE]
@@ -403,28 +406,31 @@
   params <- .default_go_params(go_params)
 
   # topGO's S4 class "topGOdata" and the org.Hs.eg.db annotation must be
-  # registered before methods::new() is called. Load the namespaces explicitly
-  # so the function works whether or not these packages are attached.
+  # registered before methods::new() is called, hence the namespace checks.
+  # topGO must also be ATTACHED by the caller (library(topGO), or listed in
+  # tar_option_set(packages = )): it builds its GO term tables (GOBPTerm,
+  # GOMFTerm, GOCCTerm) only in its .onAttach, and the topGOdata constructor
+  # looks them up on the search path, so without it GO fails with "object
+  # 'GOBPTerm' of mode 'environment' was not found".
   if (!params$org_db %in% c("org.Hs.eg.db", "org.Mm.eg.db")) {
     stop("Only human (org.Hs.eg.db) and mouse (org.Mm.eg.db) are supported for GO.", call. = FALSE)
   }
-  if (!requireNamespace("topGO", quietly = TRUE)) {
+  if (!.has_pkg("topGO")) {
     stop("Package 'topGO' is required for GO enrichment.", call. = FALSE)
   }
-  # org.Hs.eg.db / org.Mm.eg.db are in Suggests, so ATTACH the needed one with
-  # require() (topGO::annFUN.org resolves the annotation package by name and needs
-  # it on the search path). Clear error if the Suggests package is not installed.
-  if (!require(params$org_db, character.only = TRUE, quietly = TRUE)) {
+  # org.Hs.eg.db / org.Mm.eg.db are in Suggests: check the needed one is
+  # installed, with a clear error if not. No need to attach it here:
+  # topGO::annFUN.org() resolves the annotation package by name and require()s
+  # it itself.
+  if (!.has_pkg(params$org_db)) {
     stop("Package '", params$org_db, "' (", params$organism,
       ") is required for GO enrichment; it is in Suggests -- please install it.",
       call. = FALSE
     )
   }
   # A single topGO run uses a single ontology; callers loop over ontologies.
+  # .default_go_params() has already rejected anything but BP / CC / MF.
   ontology <- params$ontology[[1L]]
-  if (!ontology %in% .go_ontologies) {
-    stop("GO ontology must be one of 'BP', 'CC', or 'MF'.", call. = FALSE)
-  }
 
   bg.genes <- unique(stats::na.omit(as.character(bg.genes)))
   fg.genes <- unique(stats::na.omit(as.character(fg.genes)))
@@ -538,7 +544,7 @@
     term_name <- res_table$Term[[i]]
     genes_for_term <- unique(intersect(sig_genes, term_genes[[term_id]]))
     genes_associated[[as.character(term_name)]] <- genes_for_term
-    res_table$Genes[[i]] <- paste(genes_for_term, collapse = ", ")
+    res_table$Genes[[i]] <- toString(genes_for_term)
   }
 
   rownames(res_table) <- NULL
@@ -698,7 +704,7 @@
 
   # Keep group names readable, but avoid path separators and invalid filename chars.
   x <- gsub("/", "-", x, fixed = TRUE)
-  x <- gsub("\\\\", "-", x)
+  x <- gsub("\\", "-", x, fixed = TRUE)
   x <- gsub('[<>:"|?*]+', "_", x)
   x <- gsub("[[:space:]]+", "_", x)
   x <- gsub("_+", "_", x)
@@ -761,7 +767,7 @@
     parameter = names(x),
     value = vapply(
       x,
-      function(value) paste(as.character(value), collapse = ", "),
+      toString,
       character(1)
     ),
     stringsAsFactors = FALSE
@@ -892,10 +898,10 @@
   )
   values <- c(
     x@group1, x@group2, x@group_by,
-    paste(x@cluster_by, collapse = ", "),
+    toString(x@cluster_by),
     x@cluster,
-    paste(x@levels, collapse = ", "),
-    paste(shown_levels, collapse = ", "),
+    toString(x@levels),
+    toString(shown_levels),
     x@status
   )
   if (length(x@reason) == 1L && !is.na(x@reason) && nzchar(x@reason)) {
@@ -956,13 +962,8 @@
     )
   }
 
-  x <- x_list[[1L]]
-
-  if (!is_scitargets_dea(x)) {
-    stop("Input is not a scitargets_dea object.", call. = FALSE)
-  }
-
-  x
+  # normalize_dea_list() keeps scitargets_dea objects only.
+  x_list[[1L]]
 }
 
 
@@ -979,8 +980,8 @@
   invalid <- setdiff(clusters, cluster_levels)
   if (length(invalid) > 0L) {
     stop(
-      "Invalid cluster name(s): ", paste(invalid, collapse = ", "),
-      ". Available clusters: ", paste(cluster_levels, collapse = ", "),
+      "Invalid cluster name(s): ", toString(invalid),
+      ". Available clusters: ", toString(cluster_levels),
       call. = FALSE
     )
   }
@@ -1032,8 +1033,12 @@
   }
   grp <- as.character(meta[[group_by]])
   labels <- if (identical(group2, "rest")) {
-    ifelse(keep_cluster & !is.na(grp),
-      ifelse(grp == group1, group1, "rest"), NA_character_
+    # NA when the cell is outside the cluster or has no group (including an NA
+    # in keep_cluster, which falls through to .default, as ifelse() gave NA).
+    dplyr::case_when(
+      keep_cluster & !is.na(grp) & grp == group1 ~ group1,
+      keep_cluster & !is.na(grp) ~ "rest",
+      .default = NA_character_
     )
   } else {
     ifelse(keep_cluster & grp %in% c(group1, group2), grp, NA_character_)
@@ -1059,7 +1064,7 @@
   as_named <- function(res) stats::setNames(res$log2FoldChange, rownames(res))
 
   # apeglm (preferred) -- only when the contrast is a coefficient and pkg present.
-  if (coef_name %in% rn && requireNamespace("apeglm", quietly = TRUE)) {
+  if (coef_name %in% rn && .has_pkg("apeglm")) {
     res <- tryCatch(
       DESeq2::lfcShrink(dds, coef = coef_name, type = "apeglm", quiet = TRUE),
       error = function(e) NULL
@@ -1069,7 +1074,7 @@
     }
   }
   # ashr (fallback) -- works with an arbitrary contrast.
-  if (requireNamespace("ashr", quietly = TRUE)) {
+  if (.has_pkg("ashr")) {
     res <- tryCatch(
       DESeq2::lfcShrink(dds, contrast = c("group", s1, s2), type = "ashr", quiet = TRUE),
       error = function(e) NULL
@@ -1192,7 +1197,7 @@
     if (length(bad) > 0L) {
       msgs <- c(msgs, sprintf(
         "Unknown cluster(s) in `clusters_to_show`: %s. Available: %s.",
-        paste(bad, collapse = ", "), paste(available_clusters, collapse = ", ")
+        toString(bad), toString(available_clusters)
       ))
     }
   }
@@ -1201,7 +1206,7 @@
     if (length(bad) > 0L) {
       msgs <- c(msgs, sprintf(
         "Unknown group(s) in `groups_to_show`: %s. Available: %s.",
-        paste(bad, collapse = ", "), paste(available_groups, collapse = ", ")
+        toString(bad), toString(available_groups)
       ))
     }
   }
@@ -1407,7 +1412,7 @@
   if (length(miss) > 0L) {
     stop(
       "design references covariate(s) not found in metadata: ",
-      paste(miss, collapse = ", "),
+      toString(miss),
       ".",
       call. = FALSE
     )
@@ -1442,7 +1447,7 @@
       "Could not match pseudobulk unit(s) in col_data back to metadata column '",
       pseudobulk_unit,
       "': ",
-      paste(missing_units, collapse = ", "),
+      toString(missing_units),
       call. = FALSE
     )
   }
@@ -1499,7 +1504,7 @@
   if (length(bad_units) > 0L) {
     stop(
       "Some pseudobulk units occur in more than one comparison group: ",
-      paste(bad_units, collapse = ", "),
+      toString(bad_units),
       call. = FALSE
     )
   }
@@ -1586,7 +1591,7 @@
   n_per_group <- table(col_data$group)
   needed <- c(group1, ref)
   if (length(n_per_group) < 2L ||
-    any(is.na(n_per_group[needed])) ||
+    anyNA(n_per_group[needed]) ||
     any(n_per_group[needed] < min_replicates)) {
     return(.dea_failed(paste0(
       "Pseudobulk not computed: fewer than ", min_replicates,
@@ -1725,8 +1730,11 @@
   )
 
   ref <- if (identical(group2, "rest")) "rest" else group2
-  role <- ifelse(col_data$group == group1, group1,
-    ifelse(!identical(group2, "rest") & col_data$group == ref, ref, "other")
+  role <- dplyr::case_when(
+    is.na(col_data$group) ~ NA_character_,
+    col_data$group == group1 ~ group1,
+    !identical(group2, "rest") & col_data$group == ref ~ ref,
+    .default = "other"
   )
   coords <- data.frame(
     sample = col_data$sample, unit = col_data$unit, group = col_data$group,
@@ -1771,8 +1779,8 @@
   unknown <- setdiff(params$collections, names(.MSIGDB_COLLECTION_MAP))
   if (length(unknown) > 0L) {
     stop(
-      "Unknown GSEA collection(s): ", paste(unknown, collapse = ", "),
-      ". Available: ", paste(names(.MSIGDB_COLLECTION_MAP), collapse = ", "),
+      "Unknown GSEA collection(s): ", toString(unknown),
+      ". Available: ", toString(names(.MSIGDB_COLLECTION_MAP)),
       call. = FALSE
     )
   }
@@ -1805,7 +1813,7 @@
     return(numeric())
   }
 
-  if ("stat" %in% colnames(m) && any(!is.na(m$stat))) {
+  if ("stat" %in% colnames(m) && !all(is.na(m$stat))) {
     stat <- m$stat
   } else {
     stat <- sign(m[[logfc_col]]) * -log10(pmax(m$p_val, .Machine$double.xmin))
@@ -1853,7 +1861,7 @@
   if (!collection %in% cols) {
     stop(
       "GSEA collection '", collection, "' was not computed. Available: ",
-      paste(cols, collapse = ", "),
+      toString(cols),
       call. = FALSE
     )
   }
@@ -1866,11 +1874,8 @@
   if (is.null(g) || length(g) == 0L) {
     return(NULL)
   }
-  collection <- .dea_default_collection(x, collection, level)
-  if (is.na(collection)) {
-    return(NULL)
-  }
-  g[[collection]]
+  # g holds at least one collection here, so the default is never NA.
+  g[[.dea_default_collection(x, collection, level)]]
 }
 
 # =============================================================================
@@ -1896,7 +1901,7 @@
   if (length(bad) > 0L) {
     stop("interactive_plots must be NA or a subset of c(",
       paste(sprintf("'%s'", valid), collapse = ","), "); got: ",
-      paste(bad, collapse = ", "),
+      toString(bad),
       call. = FALSE
     )
   }
@@ -1912,7 +1917,7 @@
 }
 
 # A row of '#' of length n (markdown heading prefix).
-.dea_h <- function(n) paste(rep("#", n), collapse = "")
+.dea_h <- function(n) strrep("#", n)
 
 # Quarto fig-height (inches) for a horizontal barplot with `n` bars: enough room
 # per term, clamped to a sensible range.
@@ -1924,11 +1929,22 @@
   round(max(min_h, min(max_h, base + per_term * n)), 1)
 }
 
-# Number of GO terms a go_barplot will display (the plot_data is already
-# truncated to top_nodes in .compute_topgo_result).
-.dea_go_n_terms <- function(x, level, direction, ontology) {
+# Number of GO terms go_barplot() actually DRAWS (the plot_data is already
+# truncated to top_nodes in .compute_topgo_result): it drops the terms whose
+# adjusted p-value is exactly 1 (a zero-height bar), so a result whose top terms
+# are all at 1 draws nothing and go_barplot() falls back to a one-line
+# placeholder. .dea_level_lines() uses this to leave such panels, and the whole
+# "Gene Ontology" tab when none is left, out of the report.
+.dea_go_n_plotted <- function(x, level, direction, ontology) {
   res <- .dea_go_result(x, level = level, direction = direction, ontology = ontology)
-  if (is.null(res) || is.null(res$plot_data)) 0L else nrow(res$plot_data)
+  gop <- if (is.null(res)) NULL else res$plot_data
+  if (is.null(gop) || nrow(gop) == 0L) {
+    return(0L)
+  }
+  if ("adjpval" %in% names(gop)) {
+    return(sum(!is.na(gop$adjpval) & gop$adjpval < 1))
+  }
+  nrow(gop)
 }
 
 # Number of rows in the GO results TABLE (always present, top-N by adjusted
@@ -2107,6 +2123,30 @@
   c(out, "")
 }
 
+# Status of one comparison for its tab in dea_comparisons_lines(): "untested"
+# when it was not computed, or none of the `levels` shown was computed for it;
+# "de" when at least one shown level has a gene at or below that level's
+# adjusted-p cutoff (the rule .dea_summary_level_lines() and .dea_top_de_genes()
+# use); "none" otherwise. `levels = NULL` means every computed level.
+.dea_tab_status <- function(x, levels = NULL) {
+  if (!identical(x@status, "computed")) {
+    return("untested")
+  }
+  shown <- if (is.null(levels)) .dea_levels(x) else intersect(levels, .dea_levels(x))
+  if (length(shown) == 0L) {
+    return("untested")
+  }
+  for (level in shown) {
+    de <- x@de[[level]]
+    if (is.null(de) || nrow(de) == 0L || !"p_val_adj" %in% names(de)) next
+    cutoff <- x@padj_cutoffs[[level]] %||% 0.05
+    if (any(!is.na(de$p_val_adj) & de$p_val_adj <= cutoff)) {
+      return("de")
+    }
+  }
+  "none"
+}
+
 .dea_summary_content <- function(x, meta = NULL, level = NULL) {
   cluster_txt <- if (length(x@cluster_by) == 1L && nzchar(x@cluster_by)) {
     sprintf("`%s` (metadata column `%s`)", x@cluster, x@cluster_by)
@@ -2125,7 +2165,7 @@
   if (identical(x@status, "computed")) {
     lines <- c(lines, sprintf(
       "- **Levels computed:** %s",
-      paste(x@levels, collapse = ", ")
+      toString(x@levels)
     ), "")
     lines <- c(lines, .dea_summary_level_lines(x, level))
   } else {
@@ -2172,7 +2212,7 @@
     "#| warning: false",
     sprintf(
       "scitargets:::.scitargets_dt2_tbl(%s, page_length = 10)",
-      paste(deparse(df), collapse = " ")
+      deparse1(df)
     ),
     "```",
     ""
@@ -2211,7 +2251,7 @@
     pre_lines <- if (length(outl) > 0L) {
       c(sprintf(
         "**The following samples were identified as outliers:** %s.",
-        paste(outl, collapse = ", ")
+        toString(outl)
       ), "")
     } else {
       c("*No samples were identified as outliers.*", "")
@@ -2270,31 +2310,37 @@
   )
 
   # GO: separate Barplot / Network / Genes-Terms tabs, each split by
-  # ontology x direction. Barplot height scales with the number of terms.
+  # ontology x direction. Only the ontology x direction pairs whose barplot
+  # draws at least one term are shown (see .dea_go_n_plotted()): a pair that was
+  # not computed (e.g. no down-regulated genes) or whose top terms all have an
+  # adjusted p-value of 1 would otherwise show a placeholder plot whose one line
+  # of text does not even fit. Barplot height scales with the number of terms.
+  go_pairs <- list()
+  for (o in onto) {
+    for (dir in c("up", "down", "all")) {
+      if (.dea_go_n_plotted(x, level, dir, o) > 0L) {
+        go_pairs[[length(go_pairs) + 1L]] <- c(onto = o, dir = dir)
+      }
+    }
+  }
   emit_go_onto_dir <- function(kind_lines_fun) {
     out <- c("::: {.panel-tabset}", "")
-    for (o in onto) {
-      for (dir in c("up", "down", "all")) {
-        out <- c(
-          out, paste(h_dir, sprintf("%s %s", o, toupper(dir))), "",
-          kind_lines_fun(o, dir), ""
-        )
-      }
+    for (pr in go_pairs) {
+      o <- pr[["onto"]]
+      dir <- pr[["dir"]]
+      out <- c(
+        out, paste(h_dir, sprintf("%s %s", o, toupper(dir))), "",
+        kind_lines_fun(o, dir), ""
+      )
     }
     c(out, ":::", "")
   }
 
-  # GO tab: emit whenever a GO TABLE exists (the table is always present, cut to
-  # the top N terms, even when nothing passes the cutoff). Skip the whole "Gene
-  # Ontology" tab only when GO could not be computed at all (no DE genes -> empty
-  # tables). P2.14.1.
-  go_total <- sum(vapply(onto, function(o) {
-    sum(vapply(
-      c("up", "down", "all"),
-      function(d) .dea_go_table_n_terms(x, level, d, o), numeric(1L)
-    ))
-  }, numeric(1L)))
-  if (go_total > 0L) {
+  # GO tab: emitted only when at least one ontology x direction has a term to
+  # draw. When GO could not be computed (no DE genes) or found nothing better
+  # than an adjusted p-value of 1, the whole "Gene Ontology" tab is left out,
+  # as the GSEA tab is when GSEA was not computed.
+  if (length(go_pairs) > 0L) {
     lines <- c(lines, paste(h_tab, "Gene Ontology"), "", "::: {.panel-tabset}", "")
 
     # Table (DT2) -- shown first, before the figures. Always present (top-N terms),
@@ -2312,8 +2358,8 @@
           "```"
         )
       } else {
-        res <- .dea_go_result(x, level, dir, o)
-        msg <- (if (is.null(res)) NULL else res$reason) %||% "GO was not computed for this direction."
+        # Only pairs with a plotted term reach here, so the result exists.
+        msg <- .dea_go_result(x, level, dir, o)$reason %||% "GO was not computed for this direction."
         c(sprintf("*%s*", msg))
       }
     }))
@@ -2324,7 +2370,7 @@
       tag <- .dea_sanitize_id(fig_id, level, "go-bar", o, dir)
       c(
         "```{r}", "#| column: page", "#| message: false", "#| warning: false",
-        sprintf("#| fig-height: %s", .dea_fig_height(.dea_go_n_terms(x, level, dir, o))),
+        sprintf("#| fig-height: %s", .dea_fig_height(.dea_go_n_plotted(x, level, dir, o))),
         sprintf("#| label: fig-go-%s", tag),
         sprintf(
           "go_barplot(%s, direction = %s, ontology = %s, level = %s, interactive = %s)",
@@ -2363,7 +2409,7 @@
     }))
 
     lines <- c(lines, ":::", "") # close GO (Barplot/Network/Genes) tabset
-  } # end if(go_total > 0L): omit the entire "Gene Ontology" tab when no GO terms
+  } # end if(length(go_pairs) > 0L): omit the "Gene Ontology" tab when nothing to draw
 
   # GSEA: one tab per collection; barplot height scales with the number shown.
   # Omit the whole "GSEA" tab when GSEA was not computed for this level (no

@@ -10,7 +10,8 @@
 #'
 #' @examples
 #' \dontrun{
-#' load_seurat_data(path = ".", id = "my_project_id")
+#' raw <- load_seurat_data_10X(path = "data/cellranger_output/run_1/", id = "my_project")
+#' SeuratObject::Assays(raw) # "RNA" and "HTO"
 #' }
 load_seurat_data_10X <- function(path = ".", id = NULL) {
   if (!base::dir.exists(path)) {

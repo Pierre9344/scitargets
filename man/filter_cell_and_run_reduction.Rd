@@ -13,7 +13,7 @@ filter_cell_and_run_reduction(
 )
 }
 \arguments{
-\item{obj}{a Seurat object.}
+\item{obj}{A Seurat object.}
 
 \item{min_nFeature_RNA}{Minimum number of genes in the filtered cells.}
 
@@ -32,6 +32,7 @@ After the filtering, PCA, UMAP, and t-SNE are computed. The UMAP and t-SNE are b
 }
 \examples{
 \dontrun{
-filter_cell_and_run_reduction(obj = Seurat_obj)
+raw <- load_seurat_data_10X(path = "data/cellranger_output/run_1/", id = "my_project")
+filtered <- filter_cell_and_run_reduction(raw, min_nFeature_RNA = 300, cutoff_percent_mt = 10)
 }
 }
